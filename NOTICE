@@ -1,0 +1,10 @@
+MineResetNeo
+Copyright 2026 removedherobrine
+
+This product is a fork of MineResetLite, originally written by jjkoletar and
+later maintained by VirtualByte, TWWSYesterday, Boomclaw and veesayshi.
+MineResetLite is licensed under the Apache License, Version 2.0:
+https://dev.bukkit.org/projects/mineresetlite
+
+Changes from MineResetLite: the code has been rewritten for current Spigot and
+Paper servers, the messages have been rewritten, and the translations removed.
