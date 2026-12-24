@@ -4,3 +4,5 @@ build/
 *.iml
 run/
 /*.jar
+bin/
+.vscode/
