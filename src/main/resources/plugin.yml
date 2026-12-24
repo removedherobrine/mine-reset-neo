@@ -1,0 +1,28 @@
+name: MineResetNeo
+version: '${version}'
+main: io.github.removedherobrine.mineresetneo.MineResetNeo
+api-version: '1.21'
+author: removedherobrine
+description: A lightweight solution for mine management.
+commands:
+  mineresetneo:
+    aliases: [mrn, mr, mine, minereset]
+    description: Manage mines.
+    usage: /<command> help
+permissions:
+  mineresetneo.*:
+    default: op
+    children:
+      mineresetneo.reload: true
+      mineresetneo.mine.list: true
+      mineresetneo.mine.create: true
+      mineresetneo.mine.redefine: true
+      mineresetneo.mine.info: true
+      mineresetneo.mine.composition: true
+      mineresetneo.mine.reset: true
+      mineresetneo.mine.flag: true
+      mineresetneo.mine.rename: true
+      mineresetneo.mine.delete: true
+      mineresetneo.mine.tp: true
+      mineresetneo.mine.settp: true
+      mineresetneo.mine.removetp: true

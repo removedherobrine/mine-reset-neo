@@ -1,0 +1,232 @@
+// Copyright 2026 removedherobrine. Based on MineResetLite, see NOTICE.
+// SPDX-License-Identifier: Apache-2.0
+
+package io.github.removedherobrine.mineresetneo;
+
+import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.logging.Level;
+
+public class MineResetNeo extends JavaPlugin {
+    private static final long TICKS_PER_MINUTE = 20L * 60;
+
+    private final List<Mine> mines = new ArrayList<>();
+    private MineStore store;
+    private Phrases phrases;
+
+    // With spread-resets, resets together get this much of each 50 ms tick, but every tick at least
+    // MIN_BLOCKS_PER_TICK blocks. So small mines fill at once, and big ones can't stall the server.
+    static final int MIN_BLOCKS_PER_TICK = 4096;
+    long resetNanosPerTick = 10_000_000;
+    private final Map<Mine, Mine.Reset> unfinishedResets = new LinkedHashMap<>();
+    private BukkitTask resetTask;
+    /** Mines about to reset because of their resetPercent. */
+    private final Set<Mine> minedOut = new HashSet<>();
+    private long resetDeadline;
+
+    @Override
+    public void onEnable() {
+        Path folder = getDataFolder().toPath();
+        Path mineFolder = folder.resolve("mines");
+        store = new MineStore(mineFolder, getLogger());
+
+        try {
+            Files.createDirectories(mineFolder);
+        } catch (IOException e) {
+            getLogger().log(Level.SEVERE, "Could not set up the plugin folder", e);
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        saveDefaultConfig();
+        phrases = Phrases.load(folder.resolve("messages.yml"), getLogger());
+
+        mines.addAll(store.loadAll());
+
+        PluginCommand command = getCommand("mineresetneo");
+        MineCommand executor = new MineCommand(this);
+        command.setExecutor(executor);
+        command.setTabCompleter(executor);
+        getServer().getScheduler().runTaskTimer(this, this::tickMinute, TICKS_PER_MINUTE, TICKS_PER_MINUTE);
+    }
+
+    /** Reads config.yml and messages.yml again. Changes nothing if either has a mistake. */
+    void reload() throws UserError {
+        saveDefaultConfig();
+        Path folder = getDataFolder().toPath();
+        String file = "config.yml";
+        try {
+            new YamlConfiguration().load(folder.resolve(file).toFile());
+            file = "messages.yml";
+            phrases = Phrases.read(folder.resolve(file));
+        } catch (IOException | InvalidConfigurationException e) {
+            getLogger().severe("Could not reload " + file + ": " + e.getMessage());
+            throw new UserError("reloadFailed", "file", file);
+        }
+        reloadConfig();
+    }
+
+    @Override
+    public void onDisable() {
+        // Don't leave mines half full.
+        unfinishedResets.values().forEach(reset -> reset.step(0, Integer.MAX_VALUE));
+        unfinishedResets.clear();
+        // Everything else is saved when it changes; this keeps the countdowns.
+        mines.forEach(store::save);
+    }
+
+    /** Refills a mine, over several ticks if it is big and spread-resets is on. Does nothing if its world isn't loaded. */
+    void reset(Mine mine) {
+        Mine.Reset reset = mine.startReset();
+        if (reset == null) {
+            return;
+        }
+        // This reset replaces one that is still going.
+        unfinishedResets.remove(mine);
+        if (!getConfig().getBoolean("spread-resets")) {
+            reset.step(0, Integer.MAX_VALUE);
+            return;
+        }
+        long now = System.nanoTime();
+        // Resets started in the same tick, as /mrn resetall does, share one tick's time.
+        if (now - resetDeadline > 40_000_000) {
+            resetDeadline = now + resetNanosPerTick;
+        }
+        if (!reset.step(resetDeadline, MIN_BLOCKS_PER_TICK)) {
+            unfinishedResets.put(mine, reset);
+            if (resetTask == null) {
+                resetTask = getServer().getScheduler().runTaskTimer(this, this::continueResets, 1, 1);
+            }
+        }
+    }
+
+    /** Stops refilling a mine that is still being filled. */
+    void cancelReset(Mine mine) {
+        unfinishedResets.remove(mine);
+    }
+
+    private void continueResets() {
+        resetDeadline = System.nanoTime() + resetNanosPerTick;
+        int atLeast = MIN_BLOCKS_PER_TICK;
+        for (Iterator<Mine.Reset> resets = unfinishedResets.values().iterator(); resets.hasNext(); ) {
+            if (resets.next().step(resetDeadline, atLeast)) {
+                resets.remove();
+            }
+            atLeast = 0;
+            if (System.nanoTime() - resetDeadline >= 0) {
+                break;
+            }
+        }
+        if (unfinishedResets.isEmpty()) {
+            resetTask.cancel();
+            resetTask = null;
+        }
+    }
+
+    private void autoReset(Mine mine) {
+        if (!mine.isSilent()) {
+            broadcast(mine, phrases.get("announceAutoReset", "mine", mine));
+        }
+        reset(mine);
+        mine.setMinutesUntilReset(mine.getResetDelay());
+    }
+
+    /** Resets a mine that has its resetPercent or less left. Call after blocks were mined in it. */
+    void resetIfMinedOut(Mine mine) {
+        if (mine.getResetPercent() == 0 || mine.percentLeft() > mine.getResetPercent() || !minedOut.add(mine)) {
+            return;
+        }
+        // A tick later, when the server is done with the block that is being mined right now.
+        getServer().getScheduler().runTask(this, () -> {
+            minedOut.remove(mine);
+            if (mines.contains(mine) && mine.percentLeft() <= mine.getResetPercent()) {
+                autoReset(mine);
+            }
+        });
+    }
+
+    private void tickMinute() {
+        for (Mine mine : mines) {
+            if (mine.getResetDelay() == 0 || mine.getWorld() == null) {
+                continue;
+            }
+            int left = mine.getMinutesUntilReset() - 1;
+            mine.setMinutesUntilReset(left);
+            if (!mine.isTouched() && getConfig().getBoolean("skip-untouched-resets")) {
+                // Nothing to refill, so no warnings and no reset; only the countdown goes on.
+                if (left <= 0) {
+                    mine.setMinutesUntilReset(mine.getResetDelay());
+                }
+            } else if (left <= 0) {
+                autoReset(mine);
+            } else if (!mine.isSilent() && mine.getResetWarnings().contains(left)) {
+                broadcast(mine, phrases.get("announceWarning", "mine", mine, "minutes", left));
+            }
+        }
+    }
+
+    void broadcast(Mine mine, String message) {
+        broadcast(List.of(mine), message);
+    }
+
+    /** Tells everyone, or with broadcast-nearby-only the players inside one of these mines. */
+    void broadcast(Collection<Mine> about, String message) {
+        if (message.isEmpty()) {
+            return; // Turned off in messages.yml.
+        }
+        boolean nearbyOnly = getConfig().getBoolean("broadcast-nearby-only");
+        Collection<? extends Player> players = Bukkit.getOnlinePlayers();
+        for (Player player : players) {
+            if (!nearbyOnly || about.stream().anyMatch(mine -> mine.contains(player))) {
+                player.sendMessage(message);
+            }
+        }
+        if (getConfig().getBoolean("consoleLogMineReset")) {
+            Bukkit.getConsoleSender().sendMessage(message);
+        }
+    }
+
+    /** Finds a mine by its full name, with or without its colour codes, ignoring case. Null if there is none. */
+    Mine findMine(String name) {
+        for (Mine mine : mines) {
+            if (mine.getName().equalsIgnoreCase(name)) {
+                return mine;
+            }
+        }
+        for (Mine mine : mines) {
+            if (ChatColor.stripColor(Phrases.colored(mine.getName())).equalsIgnoreCase(name)) {
+                return mine;
+            }
+        }
+        return null;
+    }
+
+    List<Mine> getMines() {
+        return mines;
+    }
+
+    MineStore getStore() {
+        return store;
+    }
+
+    Phrases getPhrases() {
+        return phrases;
+    }
+}

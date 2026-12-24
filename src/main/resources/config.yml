@@ -1,0 +1,18 @@
+# MineResetNeo configuration
+
+# true: only players inside the mine receive reset messages and warnings.
+# false: everyone on the server does.
+broadcast-nearby-only: false
+
+# true: a big mine is refilled over several ticks, from the top down, so that
+# the server doesn't freeze. Small mines still refill at once.
+# false: every mine refills in one go, however big it is.
+spread-resets: true
+
+# true: a mine that nobody changed since its last reset skips its automatic resets
+# and warnings, which saves work. /mrn reset and /mrn resetall always reset.
+# false: mines always reset on their timer.
+skip-untouched-resets: true
+
+# Also write reset messages and warnings to the console.
+consoleLogMineReset: true
