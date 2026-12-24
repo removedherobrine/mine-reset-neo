@@ -202,12 +202,13 @@ public final class Mine {
 
     /** How much is left of the blocks the mine had after its last reset, from 0 to 100. */
     double percentLeft() {
-        long full = blocksAtReset;
-        if (full < 0) {
-            // Not counted, such as while it is filling: what the composition should give.
-            full = Math.round(region.volume() * Math.min(1, getCompositionTotal()));
-        }
+        long full = blocksWhenFull();
         return full <= 0 ? 100 : Math.max(0, full - blocksMined) * 100.0 / full;
+    }
+
+    private long blocksWhenFull() {
+        // If they weren't counted, such as while the mine is filling: what the composition should give.
+        return blocksAtReset >= 0 ? blocksAtReset : Math.round(region.volume() * Math.min(1, getCompositionTotal()));
     }
 
     boolean isTouched() {
@@ -223,44 +224,34 @@ public final class Mine {
         return region.contains(player.getLocation());
     }
 
-    /** A refill of the mine that can be done in parts. Settings changed after it started don't affect it. */
-    final class Reset {
-        private final World world;
-        private final Region area = region;
-        private final BlockData air = Material.AIR.createBlockData();
-        private final WeightedPicker<BlockData> picker = new WeightedPicker<>(composition, air);
-        private final BlockData top = surface;
-        private final boolean keepsFilled = fillMode;
-        private final boolean keepsLadders = ignoreLadders;
+    /** Work on every block of the mine, from the top layer down, that can be done in parts. */
+    abstract class Job {
+        final World world;
+        final Region area = region;
         private final int minY;
         private final int maxY;
         private int x;
         private int y;
         private int z;
         private boolean done;
-        private long blocks;
 
-        private Reset(World world) {
+        private Job(World world) {
             this.world = world;
-            // Nothing can be placed outside the world's height.
+            // There are no blocks outside the world's height.
             minY = Math.max(area.minY(), world.getMinHeight());
             maxY = Math.min(area.maxY(), world.getMaxHeight() - 1);
             x = area.minX();
             y = maxY;
             z = area.minZ();
             done = minY > maxY || area.minX() > area.maxX() || area.minZ() > area.maxZ();
-            if (done) {
-                blocksAtReset = 0;
-            }
         }
 
         /**
-         * Fills in blocks, layer by layer from the top, until the time is up. The top layer is always
-         * finished in one go, because that is where players are moved to.
+         * Works until the time is up.
          *
          * @param deadline a {@link System#nanoTime} to stop at
-         * @param atLeast blocks to fill in even when that takes longer
-         * @return whether the mine is full
+         * @param atLeast blocks to do even when that takes longer
+         * @return whether all blocks are done
          */
         boolean step(long deadline, int atLeast) {
             // The world was unloaded in the meantime.
@@ -270,43 +261,130 @@ public final class Mine {
             if (done) {
                 return true;
             }
-            moveOut(world, area);
-            if (y == maxY) {
-                long layer = (long) (area.maxX() - area.minX() + 1) * (area.maxZ() - area.minZ() + 1);
-                atLeast = (int) Math.max(atLeast, Math.min(layer, Integer.MAX_VALUE));
-            }
-            ThreadLocalRandom random = ThreadLocalRandom.current();
-            boolean keepsBlocks = keepsFilled || keepsLadders;
-            for (int filled = 1; ; filled++) {
-                Block block = world.getBlockAt(x, y, z);
-                // Looking at the old block is only needed when some are kept.
-                Material old = keepsBlocks ? block.getType() : null;
-                if (!keepsBlocks || !(keepsFilled && !old.isAir() || keepsLadders && old == Material.LADDER)) {
-                    BlockData data = y == area.maxY() && top != null ? top : picker.pick(random.nextDouble());
-                    block.setBlockData(data, false);
-                    if (data != air) {
-                        blocks++;
-                    }
-                } else {
-                    blocks++;
-                }
+            for (int count = 1; ; count++) {
+                visit(world.getBlockAt(x, y, z), y == area.maxY());
                 if (++z > area.maxZ()) {
                     z = area.minZ();
                     if (++x > area.maxX()) {
                         x = area.minX();
                         if (--y < minY) {
                             done = true;
-                            blocksAtReset = blocks;
+                            finish();
                             return true;
                         }
                     }
                 }
-                // Reading the clock for every block would cost more than placing it.
-                if (filled >= atLeast && (filled & 63) == 0 && System.nanoTime() - deadline >= 0) {
+                // Reading the clock for every block would cost more than the block itself.
+                if (count >= atLeast && (count & 63) == 0 && System.nanoTime() - deadline >= 0) {
                     return false;
                 }
             }
         }
+
+        boolean isDone() {
+            return done;
+        }
+
+        boolean isOnFirstLayer() {
+            return y == maxY;
+        }
+
+        /** @param top whether the block is in the mine's top layer */
+        abstract void visit(Block block, boolean top);
+
+        abstract void finish();
+    }
+
+    /** A refill of the mine. Settings changed after it started don't affect it. */
+    final class Reset extends Job {
+        private final BlockData air = Material.AIR.createBlockData();
+        private final WeightedPicker<BlockData> picker = new WeightedPicker<>(composition, air);
+        private final BlockData top = surface;
+        private final boolean keepsFilled = fillMode;
+        private final boolean keepsLadders = ignoreLadders;
+        private long blocks;
+
+        private Reset(World world) {
+            super(world);
+        }
+
+        @Override
+        boolean step(long deadline, int atLeast) {
+            if (!isDone()) {
+                moveOut(world, area);
+                // The top layer is finished in one go, because that is where players are moved to.
+                if (isOnFirstLayer()) {
+                    long layer = (long) (area.maxX() - area.minX() + 1) * (area.maxZ() - area.minZ() + 1);
+                    atLeast = (int) Math.max(atLeast, Math.min(layer, Integer.MAX_VALUE));
+                }
+            }
+            return super.step(deadline, atLeast);
+        }
+
+        @Override
+        void visit(Block block, boolean isTop) {
+            // Looking at the old block is only needed when some are kept.
+            if (keepsFilled || keepsLadders) {
+                Material old = block.getType();
+                if (keepsFilled && !old.isAir() || keepsLadders && old == Material.LADDER) {
+                    blocks++;
+                    return;
+                }
+            }
+            BlockData data = isTop && top != null ? top : picker.pick(ThreadLocalRandom.current().nextDouble());
+            block.setBlockData(data, false);
+            if (data != air) {
+                blocks++;
+            }
+        }
+
+        @Override
+        void finish() {
+            blocksAtReset = blocks;
+        }
+    }
+
+    /** A count of the blocks really in the mine, which corrects the number of blocks mined. */
+    final class Count extends Job {
+        private long blocks;
+
+        private Count(World world) {
+            super(world);
+        }
+
+        @Override
+        void visit(Block block, boolean top) {
+            if (!block.getType().isAir()) {
+                blocks++;
+            }
+        }
+
+        @Override
+        void finish() {
+            blocksMined = Math.max(0, blocksWhenFull() - blocks);
+        }
+    }
+
+    /** Starts counting the blocks in the mine. Null if the world isn't loaded. */
+    Count startCount() {
+        World world = getWorld();
+        return world == null ? null : new Count(world);
+    }
+
+    /** Whether all of the mine is in loaded chunks. Looking at a block elsewhere would load its chunk. */
+    boolean isLoaded() {
+        World world = getWorld();
+        if (world == null) {
+            return false;
+        }
+        for (int x = region.minX() >> 4; x <= region.maxX() >> 4; x++) {
+            for (int z = region.minZ() >> 4; z <= region.maxZ() >> 4; z++) {
+                if (!world.isChunkLoaded(x, z)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /** Starts refilling the mine and moves players out of it. Null if the world isn't loaded. */

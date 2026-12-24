@@ -931,6 +931,80 @@ class PluginTest {
     }
 
     @Test
+    void blocksRemovedWithoutMiningAreCountedEachMinute() {
+        Mine mine = createMine("a");
+        mrn("set a minecraft:dirt 100%");
+        mrn("reset a");
+        mrn("flag a resetPercent 50");
+
+        // Nobody is near: the mine isn't looked at, which would load its chunks.
+        world.getBlockAt(0, 14, 0).setType(Material.AIR);
+        assertFalse(mine.isLoaded());
+        server.getScheduler().performTicks(1200);
+        assertEquals(0, mine.getBlocksMined());
+        world.getBlockAt(0, 14, 0).setType(Material.DIRT);
+        world.loadChunk(0, 0);
+        assertTrue(mine.isLoaded());
+
+        // As WorldEdit does: no events. 25 of 125 gone is noticed, but not enough for a reset.
+        for (int i = 0; i < 25; i++) {
+            world.getBlockAt(i % 5, 14, i / 5).setType(Material.AIR);
+        }
+        assertTrue(mrn("info a").contains("now 100%"));
+        op.nextMessage();
+        server.getScheduler().performTicks(1201);
+        assertNull(op.nextMessage());
+        assertTrue(mrn("info a").contains("now 80%"));
+        assertEquals(100, count(Material.DIRT));
+
+        // Blocks that came back are noticed too.
+        world.getBlockAt(0, 14, 0).setType(Material.STONE);
+        server.getScheduler().performTicks(1200);
+        assertEquals(24, mine.getBlocksMined());
+
+        // The whole mine emptied: it resets within the minute.
+        for (int i = 0; i < 125; i++) {
+            world.getBlockAt(i % 5, 10 + i / 25, i / 5 % 5).setType(Material.AIR);
+        }
+        op.nextMessage();
+        server.getScheduler().performTicks(1200);
+        assertEquals("a was reset.", op.nextMessage().replaceAll("§.", "").replaceFirst("^MRN » ", ""));
+        assertEquals(125, count(Material.DIRT));
+        assertEquals(0, mine.getBlocksMined());
+
+        // Without the flag, nobody counts.
+        mrn("flag a resetPercent 0");
+        world.getBlockAt(0, 14, 0).setType(Material.AIR);
+        server.getScheduler().performTicks(2400);
+        assertEquals(0, mine.getBlocksMined());
+        assertEquals(124, count(Material.DIRT));
+    }
+
+    @Test
+    void bigMinesAreCountedOverSeveralTicks() {
+        Mine big = bigMine();
+        plugin.getConfig().set("spread-resets", false);
+        mrn("reset big");
+        plugin.getConfig().set("spread-resets", true);
+        mrn("flag big resetPercent 10");
+        for (int chunk = 6; chunk <= 7; chunk++) {
+            world.loadChunk(chunk, 6);
+            assertFalse(big.isLoaded(), "only when all of it is loaded");
+            world.loadChunk(chunk, 7);
+        }
+        assertTrue(big.isLoaded());
+        for (int x = 100; x <= 119; x++) {
+            for (int z = 100; z <= 119; z++) {
+                world.getBlockAt(x, 10, z).setType(Material.AIR);
+            }
+        }
+        server.getScheduler().performTicks(1200);
+        assertEquals(0, big.getBlocksMined(), "the bottom layer is counted last");
+        server.getScheduler().performTicks(1);
+        assertEquals(400, big.getBlocksMined());
+    }
+
+    @Test
     void reload() throws Exception {
         Mine mine = createMine("a");
         Path messages = plugin.getDataFolder().toPath().resolve("messages.yml");

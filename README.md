@@ -73,7 +73,7 @@ Blocks use current ids such as `minecraft:oak_planks`, optionally with states, l
 | Flag | Value |
 | --- | --- |
 | `resetDelay` | Minutes between resets, `0` for never |
-| `resetPercent` | Reset when this percentage of the blocks, or less, is left; `0` for never |
+| `resetPercent` | Reset when this percentage of the blocks, or less, is left; `0` for never. Mined blocks count at once, and anything else, like WorldEdit, within a minute. |
 | `resetWarnings` | Minutes to warn at, like `5,1`, or `0` for none |
 | `surface` | Block for the top layer, `air` for none |
 | `fillOnlyAir` | `true` to only fill in air blocks |

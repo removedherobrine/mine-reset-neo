@@ -32,15 +32,15 @@ public class MineResetNeo extends JavaPlugin {
     private MineStore store;
     private Phrases phrases;
 
-    // With spread-resets, resets together get this much of each 50 ms tick, but every tick at least
+    // With spread-resets, resets and block counts together get this much of each 50 ms tick, but every tick at least
     // MIN_BLOCKS_PER_TICK blocks. So small mines fill at once, and big ones can't stall the server.
     static final int MIN_BLOCKS_PER_TICK = 4096;
     long resetNanosPerTick = 10_000_000;
-    private final Map<Mine, Mine.Reset> unfinishedResets = new LinkedHashMap<>();
-    private BukkitTask resetTask;
+    private final Map<Mine, Mine.Job> unfinishedJobs = new LinkedHashMap<>();
+    private BukkitTask jobTask;
     /** Mines about to reset because of their resetPercent. */
     private final Set<Mine> minedOut = new HashSet<>();
-    private long resetDeadline;
+    private long jobDeadline;
 
     @Override
     public void onEnable() {
@@ -88,8 +88,9 @@ public class MineResetNeo extends JavaPlugin {
     @Override
     public void onDisable() {
         // Don't leave mines half full.
-        unfinishedResets.values().forEach(reset -> reset.step(0, Integer.MAX_VALUE));
-        unfinishedResets.clear();
+        unfinishedJobs.values().stream().filter(job -> job instanceof Mine.Reset)
+                .forEach(reset -> reset.step(0, Integer.MAX_VALUE));
+        unfinishedJobs.clear();
         // Everything else is saved when it changes; this keeps the countdowns.
         mines.forEach(store::save);
     }
@@ -97,48 +98,63 @@ public class MineResetNeo extends JavaPlugin {
     /** Refills a mine, over several ticks if it is big and spread-resets is on. Does nothing if its world isn't loaded. */
     void reset(Mine mine) {
         Mine.Reset reset = mine.startReset();
-        if (reset == null) {
-            return;
+        if (reset != null) {
+            // This reset replaces whatever is still going on in the mine.
+            unfinishedJobs.remove(mine);
+            start(mine, reset);
         }
-        // This reset replaces one that is still going.
-        unfinishedResets.remove(mine);
+    }
+
+    /** Does a part of a job now, and the rest over the next ticks. */
+    private void start(Mine mine, Mine.Job job) {
         if (!getConfig().getBoolean("spread-resets")) {
-            reset.step(0, Integer.MAX_VALUE);
+            job.step(0, Integer.MAX_VALUE);
+            finished(mine, job);
             return;
         }
         long now = System.nanoTime();
-        // Resets started in the same tick, as /mrn resetall does, share one tick's time.
-        if (now - resetDeadline > 40_000_000) {
-            resetDeadline = now + resetNanosPerTick;
+        // Jobs started in the same tick, as /mrn resetall does, share one tick's time.
+        if (now - jobDeadline > 40_000_000) {
+            jobDeadline = now + resetNanosPerTick;
         }
-        if (!reset.step(resetDeadline, MIN_BLOCKS_PER_TICK)) {
-            unfinishedResets.put(mine, reset);
-            if (resetTask == null) {
-                resetTask = getServer().getScheduler().runTaskTimer(this, this::continueResets, 1, 1);
+        if (job.step(jobDeadline, MIN_BLOCKS_PER_TICK)) {
+            finished(mine, job);
+        } else {
+            unfinishedJobs.put(mine, job);
+            if (jobTask == null) {
+                jobTask = getServer().getScheduler().runTaskTimer(this, this::continueJobs, 1, 1);
             }
+        }
+    }
+
+    private void finished(Mine mine, Mine.Job job) {
+        if (job instanceof Mine.Count) {
+            resetIfMinedOut(mine);
         }
     }
 
     /** Stops refilling a mine that is still being filled. */
     void cancelReset(Mine mine) {
-        unfinishedResets.remove(mine);
+        unfinishedJobs.remove(mine);
     }
 
-    private void continueResets() {
-        resetDeadline = System.nanoTime() + resetNanosPerTick;
+    private void continueJobs() {
+        jobDeadline = System.nanoTime() + resetNanosPerTick;
         int atLeast = MIN_BLOCKS_PER_TICK;
-        for (Iterator<Mine.Reset> resets = unfinishedResets.values().iterator(); resets.hasNext(); ) {
-            if (resets.next().step(resetDeadline, atLeast)) {
-                resets.remove();
+        for (Iterator<Map.Entry<Mine, Mine.Job>> jobs = unfinishedJobs.entrySet().iterator(); jobs.hasNext(); ) {
+            Map.Entry<Mine, Mine.Job> job = jobs.next();
+            if (job.getValue().step(jobDeadline, atLeast)) {
+                jobs.remove();
+                finished(job.getKey(), job.getValue());
             }
             atLeast = 0;
-            if (System.nanoTime() - resetDeadline >= 0) {
+            if (System.nanoTime() - jobDeadline >= 0) {
                 break;
             }
         }
-        if (unfinishedResets.isEmpty()) {
-            resetTask.cancel();
-            resetTask = null;
+        if (unfinishedJobs.isEmpty()) {
+            jobTask.cancel();
+            jobTask = null;
         }
     }
 
@@ -166,21 +182,32 @@ public class MineResetNeo extends JavaPlugin {
 
     private void tickMinute() {
         for (Mine mine : mines) {
-            if (mine.getResetDelay() == 0 || mine.getWorld() == null) {
+            if (mine.getWorld() == null) {
                 continue;
             }
-            int left = mine.getMinutesUntilReset() - 1;
-            mine.setMinutesUntilReset(left);
-            if (!mine.isTouched() && getConfig().getBoolean("skip-untouched-resets")) {
-                // Nothing to refill, so no warnings and no reset; only the countdown goes on.
-                if (left <= 0) {
-                    mine.setMinutesUntilReset(mine.getResetDelay());
-                }
-            } else if (left <= 0) {
-                autoReset(mine);
-            } else if (!mine.isSilent() && mine.getResetWarnings().contains(left)) {
-                broadcast(mine, phrases.get("announceWarning", "mine", mine, "minutes", left));
+            if (mine.getResetDelay() > 0) {
+                tickCountdown(mine);
             }
+            // Blocks can go without the plugin noticing, such as with WorldEdit, so count what is really there.
+            // Not while the mine is filling, and not in unloaded chunks, where nobody can be mining.
+            if (mine.getResetPercent() > 0 && !unfinishedJobs.containsKey(mine) && mine.isLoaded()) {
+                start(mine, mine.startCount());
+            }
+        }
+    }
+
+    private void tickCountdown(Mine mine) {
+        int left = mine.getMinutesUntilReset() - 1;
+        mine.setMinutesUntilReset(left);
+        if (!mine.isTouched() && getConfig().getBoolean("skip-untouched-resets")) {
+            // Nothing to refill, so no warnings and no reset; only the countdown goes on.
+            if (left <= 0) {
+                mine.setMinutesUntilReset(mine.getResetDelay());
+            }
+        } else if (left <= 0) {
+            autoReset(mine);
+        } else if (!mine.isSilent() && mine.getResetWarnings().contains(left)) {
+            broadcast(mine, phrases.get("announceWarning", "mine", mine, "minutes", left));
         }
     }
 
