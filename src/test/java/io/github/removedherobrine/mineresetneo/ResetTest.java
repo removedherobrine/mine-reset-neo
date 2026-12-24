@@ -113,7 +113,7 @@ class ResetTest extends PluginTestBase {
         mrn("set a minecraft:dirt 100%");
         createMine("b", new Region("world", 30, 10, 0, 31, 14, 1));
         mrn("set b minecraft:glass 100%");
-        plugin.getMines().add(new Mine("elsewhere", new Region("not loaded", 0, 0, 0, 1, 1, 1)));
+        plugin.addMine(new Mine("elsewhere", new Region("not loaded", 0, 0, 0, 1, 1, 1)));
 
         PlayerMock inB = server.addPlayer();
         inB.teleport(new Location(world, 30.5, 12, 0.5));
@@ -182,7 +182,7 @@ class ResetTest extends PluginTestBase {
         assertEquals(MineResetNeo.MIN_BLOCKS_PER_TICK, count(BIG, Material.DIRT));
 
         // Starting again while it fills starts from the bottom, once.
-        plugin.getMines().add(big);
+        plugin.addMine(big);
         mrn("reset big");
         mrn("reset big");
         server.getScheduler().performTicks(1);

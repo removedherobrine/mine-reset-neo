@@ -9,6 +9,8 @@ import java.util.Map;
 
 /** Picks values by weight. Weights adding up to less than 1 are padded with a filler value. */
 final class WeightedPicker<T> {
+    private static final double TOLERANCE = 1e-9;
+
     private final List<T> values = new ArrayList<>();
     private final double[] upperBounds;
 
@@ -23,7 +25,7 @@ final class WeightedPicker<T> {
             values.add(entry.getKey());
         }
         // Rounding can leave a full composition a hair under 1; that must not produce filler.
-        if (total < 1 - Mine.EPSILON) {
+        if (total < 1 - TOLERANCE) {
             values.add(filler);
         }
     }

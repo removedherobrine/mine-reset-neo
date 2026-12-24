@@ -99,6 +99,9 @@ final class Phrases {
      * @return the text, empty if the server turned this message off
      */
     String get(String key, Object... args) {
+        if (args.length % 2 != 0) {
+            throw new IllegalArgumentException("Message " + key + " got a placeholder name without a value");
+        }
         // Colours are applied before the values go in, so an & in something a player typed stays an &.
         String text = colored(raw(key));
         return PLACEHOLDER.matcher(text).replaceAll(match -> {

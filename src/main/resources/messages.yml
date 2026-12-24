@@ -23,6 +23,7 @@ mineListEmpty: "{prefix}&7No mines yet."
 unknownMine: "{prefix}&cNo mine called {mine}."
 notInsideAMine: "{prefix}&cYou aren't in a mine. Use /mrn info <mine>"
 worldNotLoaded: "{prefix}&cWorld {world} isn't loaded."
+saveFailed: "{prefix}&cCould not save {mine}. See the console."
 
 # Selecting, creating and deleting
 firstCornerSet: "{prefix}&6First corner set: &7{x}, {y}, {z}"

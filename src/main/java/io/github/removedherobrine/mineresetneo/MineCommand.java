@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -26,8 +27,10 @@ final class MineCommand implements TabExecutor {
     private static final int ANY = Integer.MAX_VALUE;
     private static final int SELECT_RANGE = 100;
     private static final int MAX_NAME_LENGTH = 32;
-    private static final List<String> FLAGS =
-            List.of("resetDelay", "resetWarnings", "resetPercent", "surface", "fillOnlyAir", "silent", "keepLadders", "autoPickup");
+    /** The names /mrn flag offers: the flags with a value of their own, then the ones that are on or off. */
+    private static final List<String> FLAGS = Stream.concat(
+            Stream.of("resetDelay", "resetWarnings", "resetPercent", "surface"),
+            Arrays.stream(MineFlag.values()).map(MineFlag::displayName)).toList();
     private static final List<String> BLOCK_NAMES = Arrays.stream(Material.values())
             .filter(material -> !material.isLegacy() && material.isBlock())
             .map(material -> material.getKey().toString())
@@ -38,9 +41,28 @@ final class MineCommand implements TabExecutor {
         void run(CommandSender sender, String[] args) throws UserError;
     }
 
-    /** @param permissions any one of these is enough; none means everyone may use it */
-    private record Sub(List<String> names, String usage, List<String> permissions,
-                       int min, int max, boolean playerOnly, Handler handler) {
+    @FunctionalInterface
+    private interface Completer {
+        /** @param before the arguments already typed, without the one being typed */
+        Stream<String> options(CommandSender sender, String[] before);
+    }
+
+    /**
+     * @param permissions any one of these is enough; none means everyone may use it
+     * @param completer what to offer for the argument being typed
+     * @param listed whether /mrn help lists it
+     */
+    private record Sub(List<String> names, String usage, List<String> permissions, int min, int max,
+                       boolean playerOnly, Handler handler, Completer completer, boolean listed) {
+        Sub(List<String> names, String usage, List<String> permissions, int min, int max,
+            boolean playerOnly, Handler handler, Completer completer) {
+            this(names, usage, permissions, min, max, playerOnly, handler, completer, true);
+        }
+
+        Sub unlisted() {
+            return new Sub(names, usage, permissions, min, max, playerOnly, handler, completer, false);
+        }
+
         String syntax() {
             return (names.getFirst() + " " + usage).strip();
         }
@@ -55,34 +77,40 @@ final class MineCommand implements TabExecutor {
     MineCommand(MineResetNeo plugin) {
         this.plugin = plugin;
         List<String> select = List.of("create", "redefine");
+        Completer nothing = (sender, before) -> Stream.empty();
+        Completer feet = (sender, before) -> Stream.of("-feet");
+        Completer mine = (sender, before) -> remainingNames(before);
         // In the order help lists them. The descriptions are in messages.yml.
         this.subs = List.of(
-                new Sub(List.of("list", "l"), "", List.of("list"), 0, 0, false, this::list),
-                new Sub(List.of("info", "i"), "[mine]", List.of("info"), 0, ANY, false, this::info),
+                new Sub(List.of("list", "l"), "", List.of("list"), 0, 0, false, this::list, nothing),
+                new Sub(List.of("info", "i"), "[mine]", List.of("info"), 0, ANY, false, this::info, mine),
                 new Sub(List.of("pos1", "p1"), "[-feet]", select, 0, 1, true,
-                        (s, a) -> selectPoint(s, a, firstPoints, "firstCornerSet")),
+                        (s, a) -> selectPoint(s, a, firstPoints, "firstCornerSet"), feet),
                 new Sub(List.of("pos2", "p2"), "[-feet]", select, 0, 1, true,
-                        (s, a) -> selectPoint(s, a, secondPoints, "secondCornerSet")),
-                new Sub(List.of("create", "save"), "<mine>", List.of("create"), 1, ANY, true, this::create),
+                        (s, a) -> selectPoint(s, a, secondPoints, "secondCornerSet"), feet),
+                new Sub(List.of("create", "save"), "<mine>", List.of("create"), 1, ANY, true, this::create, nothing),
                 new Sub(List.of("redefine", "define"), "<mine>",
-                        List.of("redefine"), 1, ANY, true, this::redefine),
-                new Sub(List.of("set", "add"), "<mine> <block> <%>",
-                        List.of("composition"), 3, ANY, false, this::setBlock),
-                new Sub(List.of("unset", "remove", "-"), "<mine> <block>",
-                        List.of("composition"), 2, ANY, false, this::unsetBlock),
-                new Sub(List.of("reset", "r"), "<mine>", List.of("reset"), 1, ANY, false, this::reset),
-                new Sub(List.of("resetall"), "", List.of("reset"), 0, 0, false, this::resetAll),
-                new Sub(List.of("flag", "f"), "<mine> <flag> <value>", List.of("flag"), 3, ANY, false, this::flag),
-                new Sub(List.of("reschedule"), "", List.of("flag"), 0, 0, false, this::reschedule),
-                new Sub(List.of("tp", "teleport"), "<mine>", List.of("tp"), 1, ANY, true, this::teleport),
-                new Sub(List.of("settp", "stp"), "<mine>", List.of("settp"), 1, ANY, true, this::setTeleport),
+                        List.of("redefine"), 1, ANY, true, this::redefine, mine),
+                new Sub(List.of("set", "add"), "<mine> <block> <%>", List.of("composition"), 3, ANY, false,
+                        this::setBlock, mineThen(named -> BLOCK_NAMES.stream())),
+                new Sub(List.of("unset", "remove", "-"), "<mine> <block>", List.of("composition"), 2, ANY, false,
+                        this::unsetBlock,
+                        mineThen(named -> named.getComposition().keySet().stream().map(Blocks::describe))),
+                new Sub(List.of("reset", "r"), "<mine>", List.of("reset"), 1, ANY, false, this::reset, mine),
+                new Sub(List.of("resetall"), "", List.of("reset"), 0, 0, false, this::resetAll, nothing),
+                new Sub(List.of("flag", "f"), "<mine> <flag> <value>", List.of("flag"), 3, ANY, false, this::flag,
+                        (sender, before) -> Stream.concat(remainingNames(before), flagOptions(before))),
+                new Sub(List.of("reschedule"), "", List.of("flag"), 0, 0, false, this::reschedule, nothing),
+                new Sub(List.of("tp", "teleport"), "<mine>", List.of("tp"), 1, ANY, true, this::teleport, mine),
+                new Sub(List.of("settp", "stp"), "<mine>", List.of("settp"), 1, ANY, true, this::setTeleport, mine),
                 new Sub(List.of("removetp", "rtp"), "<mine>",
-                        List.of("removetp"), 1, ANY, false, this::removeTeleport),
-                new Sub(List.of("rename"), "<mine> <new name>", List.of("rename"), 2, ANY, false, this::rename),
-                new Sub(List.of("delete"), "<mine>", List.of("delete"), 1, ANY, false, this::delete),
-                new Sub(List.of("reload"), "", List.of("reload"), 0, 0, false, this::reload),
-                new Sub(List.of("about"), "", List.of(), 0, 0, false, this::about),
-                new Sub(List.of("help", "?"), "[command]", List.of(), 0, ANY, false, this::help));
+                        List.of("removetp"), 1, ANY, false, this::removeTeleport, mine),
+                new Sub(List.of("rename"), "<mine> <new name>", List.of("rename"), 2, ANY, false, this::rename, mine),
+                new Sub(List.of("delete"), "<mine>", List.of("delete"), 1, ANY, false, this::delete, mine),
+                new Sub(List.of("reload"), "", List.of("reload"), 0, 0, false, this::reload, nothing),
+                new Sub(List.of("about"), "", List.of(), 0, 0, false, this::about, nothing).unlisted(),
+                new Sub(List.of("help", "?"), "[command]", List.of(), 0, ANY, false, this::help,
+                        (sender, before) -> before.length > 0 ? Stream.empty() : subNames(sender)));
     }
 
     @Override
@@ -100,12 +128,10 @@ final class MineCommand implements TabExecutor {
         } else {
             try {
                 sub.handler().run(sender, args);
+            } catch (UserError.Usage e) {
+                tellUsage(sender, sub);
             } catch (UserError e) {
-                if (e.phraseKey().equals("usage")) {
-                    tellUsage(sender, sub);
-                } else {
-                    tell(sender, e.phraseKey(), e.args());
-                }
+                tell(sender, e.phraseKey(), e.args());
             }
         }
         return true;
@@ -128,6 +154,13 @@ final class MineCommand implements TabExecutor {
         tell(sender, "usage", "command", sub.syntax());
     }
 
+    /** Saves a mine that a command changed, and tells the user if that didn't work. */
+    private void save(Mine mine) throws UserError {
+        if (!plugin.getStore().save(mine)) {
+            throw new UserError("saveFailed", "mine", mine);
+        }
+    }
+
     // --- Subcommands
 
     private void help(CommandSender sender, String[] args) {
@@ -141,8 +174,7 @@ final class MineCommand implements TabExecutor {
         }
         tell(sender, "header");
         for (Sub sub : subs) {
-            if (mayUse(sender, sub) && (!sub.playerOnly() || sender instanceof Player)
-                    && !sub.names().contains("about")) {
+            if (sub.listed() && mayUse(sender, sub) && (!sub.playerOnly() || sender instanceof Player)) {
                 tellHelpEntry(sender, sub);
             }
         }
@@ -187,7 +219,7 @@ final class MineCommand implements TabExecutor {
         } else if (args[0].equalsIgnoreCase("-feet")) {
             point = player.getLocation();
         } else {
-            throw new UserError("usage");
+            throw new UserError.Usage();
         }
         points.put(player, point);
         tell(sender, phrase, "x", point.getBlockX(), "y", point.getBlockY(), "z", point.getBlockZ());
@@ -214,8 +246,8 @@ final class MineCommand implements TabExecutor {
         checkNewName(name, null);
         Region region = selection((Player) sender);
         Mine mine = new Mine(name, region);
-        plugin.getMines().add(mine);
-        plugin.getStore().save(mine);
+        plugin.addMine(mine);
+        save(mine);
         tell(sender, "mineCreated", "mine", mine);
     }
 
@@ -243,9 +275,9 @@ final class MineCommand implements TabExecutor {
             checkNewName(name, mine);
             // Only for showing the old name, with its colours.
             Mine old = new Mine(mine.getName(), mine.getRegion());
-            plugin.getStore().delete(mine);
-            mine.setName(name);
-            plugin.getStore().save(mine);
+            if (!plugin.getStore().rename(mine, name)) {
+                throw new UserError("saveFailed", "mine", mine);
+            }
             tell(sender, "mineRenamed", "old", old, "mine", mine);
             return;
         }
@@ -256,7 +288,7 @@ final class MineCommand implements TabExecutor {
         Mine mine = mine(args, 0);
         mine.setRegion(selection((Player) sender));
         mine.touch();
-        plugin.getStore().save(mine);
+        save(mine);
         tell(sender, "mineRedefined", "mine", mine);
     }
 
@@ -304,21 +336,10 @@ final class MineCommand implements TabExecutor {
             tell(sender, "infoExit", "world", exit.world(), "x", (int) Math.floor(exit.x()),
                     "y", (int) Math.floor(exit.y()), "z", (int) Math.floor(exit.z()));
         }
-        List<String> flags = new ArrayList<>();
-        if (mine.isFillMode()) {
-            flags.add("fillOnlyAir");
-        }
-        if (mine.isSilent()) {
-            flags.add("silent");
-        }
-        if (mine.isIgnoreLadders()) {
-            flags.add("keepLadders");
-        }
-        if (mine.isAutoPickup()) {
-            flags.add("autoPickup");
-        }
+        String flags = Arrays.stream(MineFlag.values()).filter(mine::has).map(MineFlag::displayName)
+                .collect(Collectors.joining(", "));
         if (!flags.isEmpty()) {
-            tell(sender, "infoFlags", "flags", String.join(", ", flags));
+            tell(sender, "infoFlags", "flags", flags);
         }
     }
 
@@ -330,14 +351,10 @@ final class MineCommand implements TabExecutor {
         Mine mine = mine(args, 2);
         BlockData block = Blocks.parse(args[args.length - 2]);
         double percentage = parsePercentage(args[args.length - 1]);
-        double others = mine.getCompositionTotal() - mine.getComposition().getOrDefault(block, 0.0);
-        if (others + percentage / 100 > 1 + Mine.EPSILON) {
-            throw new UserError("over100Percent", "left", (1 - others) * 100);
-        }
-        mine.getComposition().put(block, percentage / 100);
+        mine.setBlock(block, percentage / 100);
         mine.touch();
-        plugin.getStore().save(mine);
-        double empty = percentEmpty(mine);
+        save(mine);
+        double empty = mine.emptyFraction() * 100;
         // Below this it would be shown as 0% empty.
         tell(sender, empty < 0.00005 ? "blockSetFull" : "blockSet",
                 "mine", mine, "percent", percentage, "block", Blocks.describe(block), "empty", empty);
@@ -357,40 +374,34 @@ final class MineCommand implements TabExecutor {
         return percentage;
     }
 
-    private static double percentEmpty(Mine mine) {
-        return (1 - mine.getCompositionTotal()) * 100;
-    }
-
     private void unsetBlock(CommandSender sender, String[] args) throws UserError {
         Mine mine = mine(args, 1);
         BlockData block = Blocks.parse(args[args.length - 1]);
-        if (mine.getComposition().remove(block) == null) {
+        if (!mine.removeBlock(block)) {
             throw new UserError("blockNotInMine", "mine", mine, "block", Blocks.describe(block));
         }
         mine.touch();
-        plugin.getStore().save(mine);
+        save(mine);
         tell(sender, "blockRemoved",
-                "mine", mine, "block", Blocks.describe(block), "empty", percentEmpty(mine));
+                "mine", mine, "block", Blocks.describe(block), "empty", mine.emptyFraction() * 100);
     }
 
     private void reset(CommandSender sender, String[] args) throws UserError {
         Mine mine = mine(args, 0);
-        if (mine.getWorld() == null) {
-            throw new UserError("worldNotLoaded", "world", mine.getRegion().world());
-        }
-        if (!mine.isSilent()) {
+        mine.requireWorld();
+        if (!mine.has(MineFlag.SILENT)) {
             // Before the reset, so that players still in the mine count as nearby.
             plugin.broadcast(mine, plugin.getPhrases().get("announceReset", "mine", mine, "player", sender));
         }
         plugin.reset(mine);
-        if (mine.isSilent()) {
+        if (mine.has(MineFlag.SILENT)) {
             tell(sender, "silentReset", "mine", mine);
         }
     }
 
     private void resetAll(CommandSender sender, String[] args) {
         List<Mine> mines = plugin.getMines().stream().filter(mine -> mine.getWorld() != null).toList();
-        List<Mine> announced = mines.stream().filter(mine -> !mine.isSilent()).toList();
+        List<Mine> announced = mines.stream().filter(mine -> !mine.has(MineFlag.SILENT)).toList();
         if (!announced.isEmpty()) {
             // Before the resets, so that players still in a mine count as nearby.
             plugin.broadcast(announced, plugin.getPhrases().get("announceResetAll", "player", sender));
@@ -401,8 +412,22 @@ final class MineCommand implements TabExecutor {
 
     private void flag(CommandSender sender, String[] args) throws UserError {
         Mine mine = mine(args, 2);
+        String name = args[args.length - 2];
         String value = args[args.length - 1];
-        switch (args[args.length - 2].toLowerCase(Locale.ROOT)) {
+        MineFlag onOrOff = MineFlag.find(name);
+        if (onOrOff != null) {
+            mine.set(onOrOff, parseBoolean(value));
+            tell(sender, mine.has(onOrOff) ? "flagOn" : "flagOff", "mine", mine, "flag", onOrOff.displayName());
+        } else {
+            setValueFlag(sender, mine, name, value);
+        }
+        mine.touch();
+        save(mine);
+    }
+
+    /** The flags that have a value of their own kind, each with its own messages. */
+    private void setValueFlag(CommandSender sender, Mine mine, String name, String value) throws UserError {
+        switch (name.toLowerCase(Locale.ROOT)) {
             case "resetdelay", "resetevery" -> {
                 int delay = parseMinutes(value, "badResetDelay");
                 mine.setResetDelay(delay);
@@ -426,30 +451,8 @@ final class MineCommand implements TabExecutor {
                 tell(sender, clear ? "surfaceCleared" : "surfaceSet",
                         "mine", mine, "block", Blocks.describe(surface));
             }
-            case "fillonlyair", "fillmode", "fill" -> {
-                mine.setFillMode(parseBoolean(value));
-                tellFlag(sender, mine, "fillOnlyAir", mine.isFillMode());
-            }
-            case "issilent", "silent", "silence" -> {
-                mine.setSilent(parseBoolean(value));
-                tellFlag(sender, mine, "silent", mine.isSilent());
-            }
-            case "keepladders", "ignoreladders", "ladders", "ladder" -> {
-                mine.setIgnoreLadders(parseBoolean(value));
-                tellFlag(sender, mine, "keepLadders", mine.isIgnoreLadders());
-            }
-            case "autopickup" -> {
-                mine.setAutoPickup(parseBoolean(value));
-                tellFlag(sender, mine, "autoPickup", mine.isAutoPickup());
-            }
-            default -> throw new UserError("unknownFlag", "flag", args[args.length - 2]);
+            default -> throw new UserError("unknownFlag", "flag", name);
         }
-        mine.touch();
-        plugin.getStore().save(mine);
-    }
-
-    private void tellFlag(CommandSender sender, Mine mine, String flag, boolean on) {
-        tell(sender, on ? "flagOn" : "flagOff", "mine", mine, "flag", flag);
     }
 
     private static int parseResetPercent(String text) throws UserError {
@@ -504,39 +507,42 @@ final class MineCommand implements TabExecutor {
 
     private void delete(CommandSender sender, String[] args) throws UserError {
         Mine mine = mine(args, 0);
-        plugin.getMines().remove(mine);
-        plugin.cancelReset(mine);
+        plugin.removeMine(mine);
         plugin.getStore().delete(mine);
         tell(sender, "mineDeleted", "mine", mine);
     }
 
-    private void reschedule(CommandSender sender, String[] args) {
+    private void reschedule(CommandSender sender, String[] args) throws UserError {
+        List<Mine> unsaved = new ArrayList<>();
         for (Mine mine : plugin.getMines()) {
-            mine.setResetDelay(mine.getResetDelay());
-            plugin.getStore().save(mine);
+            mine.restartCountdown();
+            if (!plugin.getStore().save(mine)) {
+                unsaved.add(mine);
+            }
         }
         tell(sender, "rescheduled");
+        if (!unsaved.isEmpty()) {
+            throw new UserError("saveFailed", "mine", unsaved);
+        }
     }
 
     private void teleport(CommandSender sender, String[] args) throws UserError {
         Mine mine = mine(args, 0);
-        if (mine.getWorld() == null) {
-            throw new UserError("worldNotLoaded", "world", mine.getRegion().world());
-        }
+        mine.requireWorld();
         ((Player) sender).teleport(mine.topCenter());
     }
 
     private void setTeleport(CommandSender sender, String[] args) throws UserError {
         Mine mine = mine(args, 0);
         mine.setTeleportPoint(Mine.TeleportPoint.of(((Player) sender).getLocation()));
-        plugin.getStore().save(mine);
+        save(mine);
         tell(sender, "exitPointSet", "mine", mine);
     }
 
     private void removeTeleport(CommandSender sender, String[] args) throws UserError {
         Mine mine = mine(args, 0);
         mine.setTeleportPoint(null);
-        plugin.getStore().save(mine);
+        save(mine);
         tell(sender, "exitPointRemoved", "mine", mine);
     }
 
@@ -570,25 +576,17 @@ final class MineCommand implements TabExecutor {
 
     private Stream<String> suggestions(CommandSender sender, String[] input) {
         if (input.length == 1) {
-            return subs.stream().filter(sub -> mayUse(sender, sub)).map(sub -> sub.names().getFirst());
+            return subNames(sender);
         }
         Sub sub = findSub(input[0]);
         if (sub == null || !mayUse(sender, sub)) {
             return Stream.empty();
         }
-        String name = sub.names().getFirst();
-        String[] before = Arrays.copyOfRange(input, 1, input.length - 1);
-        switch (name) {
-            case "help":
-                return before.length > 0 ? Stream.empty() : subs.stream()
-                        .filter(other -> mayUse(sender, other)).map(other -> other.names().getFirst());
-            case "pos1", "pos2":
-                return Stream.of("-feet");
-            case "about", "list", "reschedule", "resetall", "create":
-                return Stream.empty();
-            default:
-                return Stream.concat(remainingNames(before), values(name, before));
-        }
+        return sub.completer().options(sender, Arrays.copyOfRange(input, 1, input.length - 1));
+    }
+
+    private Stream<String> subNames(CommandSender sender) {
+        return subs.stream().filter(sub -> mayUse(sender, sub)).map(sub -> sub.names().getFirst());
     }
 
     /** Mine names can have spaces; this offers what is left of those matching the words typed so far. */
@@ -599,23 +597,27 @@ final class MineCommand implements TabExecutor {
                 .map(name -> name.substring(typed.length()));
     }
 
-    private Stream<String> values(String sub, String[] before) {
-        Mine mine = plugin.findMine(join(before, before.length));
-        if (mine != null) {
-            return switch (sub) {
-                case "set" -> BLOCK_NAMES.stream();
-                case "unset" -> mine.getComposition().keySet().stream().map(Blocks::describe);
-                case "flag" -> FLAGS.stream();
-                default -> Stream.empty();
-            };
+    /** Offers the rest of a mine's name, and once the words typed so far name a mine, also what comes after it. */
+    private Completer mineThen(Function<Mine, Stream<String>> next) {
+        return (sender, before) -> {
+            Mine mine = plugin.findMine(join(before, before.length));
+            return Stream.concat(remainingNames(before), mine == null ? Stream.empty() : next.apply(mine));
+        };
+    }
+
+    /** What can follow the mine in /mrn flag: a flag, or after a flag its values. */
+    private Stream<String> flagOptions(String[] before) {
+        if (plugin.findMine(join(before, before.length)) != null) {
+            return FLAGS.stream();
         }
-        if (sub.equals("flag") && before.length > 1 && plugin.findMine(join(before, before.length - 1)) != null) {
-            return switch (before[before.length - 1].toLowerCase(Locale.ROOT)) {
-                case "surface" -> BLOCK_NAMES.stream();
-                case "fillonlyair", "silent", "keepladders", "autopickup", "fillmode", "issilent", "ignoreladders" ->
-                        Stream.of("true", "false");
-                default -> Stream.empty();
-            };
+        if (before.length > 1 && plugin.findMine(join(before, before.length - 1)) != null) {
+            String flag = before[before.length - 1];
+            if (flag.equalsIgnoreCase("surface")) {
+                return BLOCK_NAMES.stream();
+            }
+            if (MineFlag.find(flag) != null) {
+                return Stream.of("true", "false");
+            }
         }
         return Stream.empty();
     }

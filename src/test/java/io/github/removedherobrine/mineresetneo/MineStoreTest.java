@@ -31,7 +31,7 @@ class MineStoreTest extends PluginTestBase {
     @Test
     void mineInUnloadedWorldIsKeptButNotUsed() throws Exception {
         Mine mine = new Mine("Far", new Region("not_loaded", 1, 2, 3, 4, 5, 6));
-        mine.getComposition().put(Material.STONE.createBlockData(), 0.25);
+        mine.setBlock(Material.STONE.createBlockData(), 0.25);
         mine.setResetDelay(30);
         mine.setMinutesUntilReset(12);
         mine.setResetWarnings(List.of(10, 5));
@@ -41,7 +41,7 @@ class MineStoreTest extends PluginTestBase {
         assertEquals(yaml, MineStore.write(read));
         assertEquals(12, read.getMinutesUntilReset());
         assertNull(read.getWorld());
-        plugin.getMines().add(read);
+        plugin.addMine(read);
         assertTrue(mrn("reset far").contains("isn't loaded"));
         assertTrue(mrn("tp far").contains("isn't loaded"));
     }
@@ -85,6 +85,27 @@ class MineStoreTest extends PluginTestBase {
     }
 
     @Test
+    void failedSavesAreReportedAndLoseNothing() throws Exception {
+        Mine mine = createMine("a");
+        String saved = Files.readString(file("a.mine.yml"));
+        // A folder where the file is written first makes every save of that mine fail.
+        Files.createDirectory(file("b.mine.yml.tmp"));
+        String failed = "Could not save a. See the console.";
+        assertEquals(failed, mrn("rename a b"));
+        assertSame(mine, plugin.findMine("a"), "keeps its name");
+        assertNull(plugin.findMine("b"));
+        assertEquals(saved, Files.readString(file("a.mine.yml")), "and its file");
+        assertFalse(Files.exists(file("b.mine.yml")));
+
+        Files.createDirectory(file("a.mine.yml.tmp"));
+        assertEquals("a: silent is on\n" + failed, mrn("flag a silent true"));
+        assertEquals("Restarted all countdowns.\n" + failed, mrn("reschedule"));
+        assertEquals(saved, Files.readString(file("a.mine.yml")));
+        Files.delete(file("a.mine.yml.tmp"));
+        assertEquals("a: silent is off", mrn("flag a silent false"));
+    }
+
+    @Test
     void oldFlagNamesStillWork() throws Exception {
         Mine mine = createMine("a");
         assertEquals("a: silent is on", mrn("flag a isSilent true"));
@@ -97,7 +118,7 @@ class MineStoreTest extends PluginTestBase {
         // A file from before the rename.
         Mine old = plugin.getStore().read(saved.replace("silent:", "isSilent:").replace("keepLadders:", "ignoreLadders:")
                 .replace("fillOnlyAir:", "fillMode:"));
-        assertTrue(old.isSilent() && old.isIgnoreLadders() && old.isFillMode());
+        assertTrue(old.has(MineFlag.SILENT) && old.has(MineFlag.KEEP_LADDERS) && old.has(MineFlag.FILL_ONLY_AIR));
         assertEquals(mine.getName(), old.getName());
     }
 }

@@ -42,13 +42,9 @@ final class MineChangeListener implements Listener {
 
     /** Runs for every block mined on the server, so it avoids creating objects. */
     private void changed(Block block, int mined) {
-        String world = null;
         for (Mine mine : plugin.getMines()) {
-            if (world == null) {
-                world = block.getWorld().getName();
-            }
-            if (mine.getRegion().contains(world, block.getX(), block.getY(), block.getZ())) {
-                mine.blocksMined(mined);
+            if (mine.getRegion().contains(block)) {
+                mine.recordMined(mined);
                 plugin.resetIfMinedOut(mine);
             }
         }

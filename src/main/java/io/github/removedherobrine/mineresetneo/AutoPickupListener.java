@@ -47,15 +47,8 @@ final class AutoPickupListener implements Listener {
 
     /** Runs for every block mined on the server, so it avoids creating objects. */
     private boolean isInAutoPickupMine(Block block) {
-        String world = null;
         for (Mine mine : plugin.getMines()) {
-            if (!mine.isAutoPickup()) {
-                continue;
-            }
-            if (world == null) {
-                world = block.getWorld().getName();
-            }
-            if (mine.getRegion().contains(world, block.getX(), block.getY(), block.getZ())) {
+            if (mine.has(MineFlag.AUTO_PICKUP) && mine.getRegion().contains(block)) {
                 return true;
             }
         }

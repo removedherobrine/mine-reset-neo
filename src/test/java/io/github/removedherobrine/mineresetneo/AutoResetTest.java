@@ -46,7 +46,7 @@ class AutoResetTest extends PluginTestBase {
         server.getScheduler().performTicks(3600);
         assertNull(op.nextMessage());
         assertEquals(List.of(), reloaded(mine).getResetWarnings());
-        assertTrue(reloaded(mine).isSilent());
+        assertTrue(reloaded(mine).has(MineFlag.SILENT));
     }
 
     @Test

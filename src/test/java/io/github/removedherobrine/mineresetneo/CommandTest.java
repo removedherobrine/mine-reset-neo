@@ -63,6 +63,25 @@ class CommandTest extends PluginTestBase {
     }
 
     @Test
+    void completesOnlyWhatACommandTakes() {
+        createMine("a");
+        mrn("set a stone 50%");
+        assertEquals(List.of(), complete("reload", ""), "takes nothing");
+        assertEquals(List.of(), complete("create", ""), "a new name");
+        assertEquals(List.of("-feet"), complete("pos1", ""));
+        assertEquals(List.of("a"), complete("delete", ""));
+        assertEquals(List.of("minecraft:stone"), complete("unset", "a", ""));
+        assertEquals(List.of("flag"), complete("help", "fl"));
+        assertEquals(List.of(), complete("help", "flag", ""));
+        // The old and short names of a flag take the same values as its own name.
+        for (String flag : List.of("keepLadders", "ignoreLadders", "ladders", "fill", "silence", "autopickup")) {
+            assertEquals(List.of("true", "false"), complete("flag", "a", flag, ""), flag);
+        }
+        assertEquals(List.of(), complete("flag", "a", "resetDelay", ""));
+        assertTrue(complete("flag", "a", "surface", "gla").contains("minecraft:glass"));
+    }
+
+    @Test
     void helpFitsInChat() {
         List<String> lines = mrn("help").lines().toList();
         assertEquals(20, lines.size());

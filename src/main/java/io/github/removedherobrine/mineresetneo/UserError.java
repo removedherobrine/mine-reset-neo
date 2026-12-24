@@ -4,7 +4,7 @@
 package io.github.removedherobrine.mineresetneo;
 
 /** A mistake in what the user typed, reported to them as a phrase. */
-final class UserError extends Exception {
+class UserError extends Exception {
     private static final long serialVersionUID = 1L;
 
     private final transient Object[] args;
@@ -21,5 +21,14 @@ final class UserError extends Exception {
 
     Object[] args() {
         return args;
+    }
+
+    /** The arguments don't fit the command, so its usage is what to tell the user. */
+    static final class Usage extends UserError {
+        private static final long serialVersionUID = 1L;
+
+        Usage() {
+            super("usage");
+        }
     }
 }

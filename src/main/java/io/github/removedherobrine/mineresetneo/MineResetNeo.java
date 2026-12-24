@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -36,6 +37,8 @@ public class MineResetNeo extends JavaPlugin {
     // MIN_BLOCKS_PER_TICK blocks. So small mines fill at once, and big ones can't stall the server.
     static final int MIN_BLOCKS_PER_TICK = 4096;
     long resetNanosPerTick = 10_000_000;
+    /** Jobs started less than this after the last tick's work began are in that same tick. */
+    private static final long SAME_TICK_NANOS = 40_000_000;
     private final Map<Mine, Mine.Job> unfinishedJobs = new LinkedHashMap<>();
     private BukkitTask jobTask;
     /** Mines about to reset because of their resetPercent. */
@@ -88,8 +91,7 @@ public class MineResetNeo extends JavaPlugin {
     @Override
     public void onDisable() {
         // Don't leave mines half full.
-        unfinishedJobs.values().stream().filter(job -> job instanceof Mine.Reset)
-                .forEach(reset -> reset.step(0, Integer.MAX_VALUE));
+        unfinishedJobs.values().stream().filter(Mine.Job::mustFinish).forEach(Mine.Job::runToEnd);
         unfinishedJobs.clear();
         // Everything else is saved when it changes; this keeps the countdowns.
         mines.forEach(store::save);
@@ -108,17 +110,17 @@ public class MineResetNeo extends JavaPlugin {
     /** Does a part of a job now, and the rest over the next ticks. */
     private void start(Mine mine, Mine.Job job) {
         if (!getConfig().getBoolean("spread-resets")) {
-            job.step(0, Integer.MAX_VALUE);
-            finished(mine, job);
+            job.runToEnd();
+            job.afterwards();
             return;
         }
         long now = System.nanoTime();
         // Jobs started in the same tick, as /mrn resetall does, share one tick's time.
-        if (now - jobDeadline > 40_000_000) {
+        if (now - jobDeadline > SAME_TICK_NANOS) {
             jobDeadline = now + resetNanosPerTick;
         }
         if (job.step(jobDeadline, MIN_BLOCKS_PER_TICK)) {
-            finished(mine, job);
+            job.afterwards();
         } else {
             unfinishedJobs.put(mine, job);
             if (jobTask == null) {
@@ -127,16 +129,6 @@ public class MineResetNeo extends JavaPlugin {
         }
     }
 
-    private void finished(Mine mine, Mine.Job job) {
-        if (job instanceof Mine.Count) {
-            resetIfMinedOut(mine);
-        }
-    }
-
-    /** Stops refilling a mine that is still being filled. */
-    void cancelReset(Mine mine) {
-        unfinishedJobs.remove(mine);
-    }
 
     private void continueJobs() {
         jobDeadline = System.nanoTime() + resetNanosPerTick;
@@ -145,7 +137,7 @@ public class MineResetNeo extends JavaPlugin {
             Map.Entry<Mine, Mine.Job> job = jobs.next();
             if (job.getValue().step(jobDeadline, atLeast)) {
                 jobs.remove();
-                finished(job.getKey(), job.getValue());
+                job.getValue().afterwards();
             }
             atLeast = 0;
             if (System.nanoTime() - jobDeadline >= 0) {
@@ -159,11 +151,11 @@ public class MineResetNeo extends JavaPlugin {
     }
 
     private void autoReset(Mine mine) {
-        if (!mine.isSilent()) {
+        if (!mine.has(MineFlag.SILENT)) {
             broadcast(mine, phrases.get("announceAutoReset", "mine", mine));
         }
         reset(mine);
-        mine.setMinutesUntilReset(mine.getResetDelay());
+        mine.restartCountdown();
     }
 
     /** Resets a mine that has its resetPercent or less left. Call after blocks were mined in it. */
@@ -191,7 +183,7 @@ public class MineResetNeo extends JavaPlugin {
             // Blocks can go without the plugin noticing, such as with WorldEdit, so count what is really there.
             // Not while the mine is filling, and not in unloaded chunks, where nobody can be mining.
             if (mine.getResetPercent() > 0 && !unfinishedJobs.containsKey(mine) && mine.isLoaded()) {
-                start(mine, mine.startCount());
+                start(mine, mine.startCount(() -> resetIfMinedOut(mine)));
             }
         }
     }
@@ -202,11 +194,11 @@ public class MineResetNeo extends JavaPlugin {
         if (!mine.isTouched() && getConfig().getBoolean("skip-untouched-resets")) {
             // Nothing to refill, so no warnings and no reset; only the countdown goes on.
             if (left <= 0) {
-                mine.setMinutesUntilReset(mine.getResetDelay());
+                mine.restartCountdown();
             }
         } else if (left <= 0) {
             autoReset(mine);
-        } else if (!mine.isSilent() && mine.getResetWarnings().contains(left)) {
+        } else if (!mine.has(MineFlag.SILENT) && mine.getResetWarnings().contains(left)) {
             broadcast(mine, phrases.get("announceWarning", "mine", mine, "minutes", left));
         }
     }
@@ -247,8 +239,20 @@ public class MineResetNeo extends JavaPlugin {
         return null;
     }
 
+    /** All mines, read-only: see {@link #addMine} and {@link #removeMine}. */
     List<Mine> getMines() {
-        return mines;
+        return Collections.unmodifiableList(mines);
+    }
+
+    /** Adds a mine to the server. Saving it is up to the caller. */
+    void addMine(Mine mine) {
+        mines.add(mine);
+    }
+
+    /** Takes a mine off the server and stops what is going on in it. Its file is left alone. */
+    void removeMine(Mine mine) {
+        mines.remove(mine);
+        unfinishedJobs.remove(mine);
     }
 
     MineStore getStore() {

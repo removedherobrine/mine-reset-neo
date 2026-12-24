@@ -4,6 +4,7 @@
 package io.github.removedherobrine.mineresetneo;
 
 import org.bukkit.Location;
+import org.bukkit.block.Block;
 import org.bukkit.util.BlockVector;
 import org.bukkit.util.Vector;
 
@@ -24,6 +25,10 @@ public record Region(String world, int minX, int minY, int minZ, int maxX, int m
 
     boolean contains(Location l) {
         return l.getWorld() != null && contains(l.getWorld().getName(), l.getBlockX(), l.getBlockY(), l.getBlockZ());
+    }
+
+    boolean contains(Block block) {
+        return contains(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
     }
 
     boolean contains(String world, int x, int y, int z) {

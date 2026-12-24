@@ -13,14 +13,17 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
 /** A region that is refilled with a random mix of blocks. */
 public final class Mine {
-    static final double EPSILON = 1e-9;
+    private static final double EPSILON = 1e-9;
 
     /** Where to send players on reset. The world is by name because it may not be loaded yet. */
     record TeleportPoint(String world, double x, double y, double z, float yaw, float pitch) {
@@ -39,15 +42,11 @@ public final class Mine {
     /** Block to fraction (0-1) of the mine. */
     private final Map<BlockData, Double> composition = new LinkedHashMap<>();
     private BlockData surface;
-    private boolean fillMode;
-    private boolean ignoreLadders;
-    private boolean silent;
-    private boolean autoPickup;
+    private final Set<MineFlag> flags = EnumSet.noneOf(MineFlag.class);
     private TeleportPoint teleportPoint;
     private int resetDelay;
     private int minutesUntilReset;
     private List<Integer> resetWarnings = new ArrayList<>();
-    private boolean unknownBlocks;
     /** Whether anything changed since the last reset. Not saved: after a restart we can't know. */
     private boolean touched = true;
     private int resetPercent;
@@ -81,8 +80,49 @@ public final class Mine {
         return Bukkit.getWorld(region.world());
     }
 
+    /** The mine's world, for commands that can't do without it. */
+    World requireWorld() throws UserError {
+        World world = getWorld();
+        if (world == null) {
+            throw new UserError("worldNotLoaded", "world", region.world());
+        }
+        return world;
+    }
+
+    /** Block to fraction (0-1) of the mine. Read-only: change it with {@link #setBlock} and {@link #removeBlock}. */
     Map<BlockData, Double> getComposition() {
-        return composition;
+        return Collections.unmodifiableMap(composition);
+    }
+
+    /**
+     * Sets the fraction (0-1) of the mine that is this block.
+     *
+     * @throws UserError if the blocks would add up to more than the whole mine
+     */
+    void setBlock(BlockData block, double fraction) throws UserError {
+        double others = getCompositionTotal() - composition.getOrDefault(block, 0.0);
+        if (others + fraction > 1 + EPSILON) {
+            throw new UserError("over100Percent", "left", (1 - others) * 100);
+        }
+        composition.put(block, fraction);
+    }
+
+    /**
+     * Sets a fraction that was read from a mine file. Unlike {@link #setBlock} it accepts anything, because a file
+     * edited by hand may add up to more than the whole mine; a reset then scales the blocks down.
+     */
+    void loadBlock(BlockData block, double fraction) {
+        composition.put(block, fraction);
+    }
+
+    /** @return whether the mine had this block */
+    boolean removeBlock(BlockData block) {
+        return composition.remove(block) != null;
+    }
+
+    /** The fraction (0-1) of the mine that is left as air. */
+    double emptyFraction() {
+        return 1 - getCompositionTotal();
     }
 
     double getCompositionTotal() {
@@ -97,36 +137,16 @@ public final class Mine {
         this.surface = surface;
     }
 
-    boolean isFillMode() {
-        return fillMode;
+    boolean has(MineFlag flag) {
+        return flags.contains(flag);
     }
 
-    void setFillMode(boolean fillMode) {
-        this.fillMode = fillMode;
-    }
-
-    boolean isIgnoreLadders() {
-        return ignoreLadders;
-    }
-
-    void setIgnoreLadders(boolean ignoreLadders) {
-        this.ignoreLadders = ignoreLadders;
-    }
-
-    boolean isSilent() {
-        return silent;
-    }
-
-    void setSilent(boolean silent) {
-        this.silent = silent;
-    }
-
-    boolean isAutoPickup() {
-        return autoPickup;
-    }
-
-    void setAutoPickup(boolean autoPickup) {
-        this.autoPickup = autoPickup;
+    void set(MineFlag flag, boolean on) {
+        if (on) {
+            flags.add(flag);
+        } else {
+            flags.remove(flag);
+        }
     }
 
     TeleportPoint getTeleportPoint() {
@@ -144,7 +164,12 @@ public final class Mine {
     /** Sets the minutes between automatic resets (0 for none) and restarts the countdown. */
     void setResetDelay(int minutes) {
         resetDelay = minutes;
-        minutesUntilReset = minutes;
+        restartCountdown();
+    }
+
+    /** Makes the next automatic reset a full reset delay away. */
+    void restartCountdown() {
+        minutesUntilReset = resetDelay;
     }
 
     int getMinutesUntilReset() {
@@ -161,15 +186,6 @@ public final class Mine {
 
     void setResetWarnings(List<Integer> resetWarnings) {
         this.resetWarnings = resetWarnings;
-    }
-
-    /** Whether blocks were left out while loading because this server doesn't know them. */
-    boolean hasUnknownBlocks() {
-        return unknownBlocks;
-    }
-
-    void setHasUnknownBlocks() {
-        unknownBlocks = true;
     }
 
     int getResetPercent() {
@@ -195,7 +211,7 @@ public final class Mine {
     }
 
     /** Counts blocks mined in the mine; a negative number for blocks put back. */
-    void blocksMined(int count) {
+    void recordMined(int count) {
         touched = true;
         blocksMined = Math.max(0, blocksMined + count);
     }
@@ -262,7 +278,7 @@ public final class Mine {
                 return true;
             }
             for (int count = 1; ; count++) {
-                visit(world.getBlockAt(x, y, z), y == area.maxY());
+                visit(world.getBlockAt(x, y, z));
                 if (++z > area.maxZ()) {
                     z = area.minZ();
                     if (++x > area.maxX()) {
@@ -281,6 +297,11 @@ public final class Mine {
             }
         }
 
+        /** Does all that is left, however long it takes. */
+        void runToEnd() {
+            step(0, Integer.MAX_VALUE);
+        }
+
         boolean isDone() {
             return done;
         }
@@ -289,10 +310,19 @@ public final class Mine {
             return y == maxY;
         }
 
-        /** @param top whether the block is in the mine's top layer */
-        abstract void visit(Block block, boolean top);
+        abstract void visit(Block block);
 
+        /** Called after the last block. Not if the job ended early because its world was unloaded. */
         abstract void finish();
+
+        /** Whether the job is still completed when the server stops, because half of it is worse than none. */
+        boolean mustFinish() {
+            return false;
+        }
+
+        /** Called by whoever runs the job once it has ended, in whatever way. */
+        void afterwards() {
+        }
     }
 
     /** A refill of the mine. Settings changed after it started don't affect it. */
@@ -300,8 +330,8 @@ public final class Mine {
         private final BlockData air = Material.AIR.createBlockData();
         private final WeightedPicker<BlockData> picker = new WeightedPicker<>(composition, air);
         private final BlockData top = surface;
-        private final boolean keepsFilled = fillMode;
-        private final boolean keepsLadders = ignoreLadders;
+        private final boolean keepsFilled = has(MineFlag.FILL_ONLY_AIR);
+        private final boolean keepsLadders = has(MineFlag.KEEP_LADDERS);
         private long blocks;
 
         private Reset(World world) {
@@ -322,7 +352,7 @@ public final class Mine {
         }
 
         @Override
-        void visit(Block block, boolean isTop) {
+        void visit(Block block) {
             // Looking at the old block is only needed when some are kept.
             if (keepsFilled || keepsLadders) {
                 Material old = block.getType();
@@ -331,7 +361,9 @@ public final class Mine {
                     return;
                 }
             }
-            BlockData data = isTop && top != null ? top : picker.pick(ThreadLocalRandom.current().nextDouble());
+            // The mine's own top layer, even where that is above the world and so never reached.
+            boolean isTop = top != null && block.getY() == area.maxY();
+            BlockData data = isTop ? top : picker.pick(ThreadLocalRandom.current().nextDouble());
             block.setBlockData(data, false);
             if (data != air) {
                 blocks++;
@@ -342,18 +374,25 @@ public final class Mine {
         void finish() {
             blocksAtReset = blocks;
         }
+
+        @Override
+        boolean mustFinish() {
+            return true;
+        }
     }
 
     /** A count of the blocks really in the mine, which corrects the number of blocks mined. */
     final class Count extends Job {
+        private final Runnable whenCounted;
         private long blocks;
 
-        private Count(World world) {
+        private Count(World world, Runnable whenCounted) {
             super(world);
+            this.whenCounted = whenCounted;
         }
 
         @Override
-        void visit(Block block, boolean top) {
+        void visit(Block block) {
             if (!block.getType().isAir()) {
                 blocks++;
             }
@@ -363,12 +402,21 @@ public final class Mine {
         void finish() {
             blocksMined = Math.max(0, blocksWhenFull() - blocks);
         }
+
+        @Override
+        void afterwards() {
+            whenCounted.run();
+        }
     }
 
-    /** Starts counting the blocks in the mine. Null if the world isn't loaded. */
-    Count startCount() {
+    /**
+     * Starts counting the blocks in the mine. Null if the world isn't loaded.
+     *
+     * @param whenCounted what to do once the count has ended
+     */
+    Count startCount(Runnable whenCounted) {
         World world = getWorld();
-        return world == null ? null : new Count(world);
+        return world == null ? null : new Count(world, whenCounted);
     }
 
     /** Whether all of the mine is in loaded chunks. Looking at a block elsewhere would load its chunk. */

@@ -12,7 +12,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -79,6 +84,39 @@ class PhrasesTest extends PluginTestBase {
         assertEquals("§6§lMRN §8» §cNo mine called a.", phrases.get("unknownMine", "mine", "a"));
         assertEquals("§6§lMRN §8» §7Restarted all countdowns.", phrases.get("rescheduled"));
         assertEquals("§8» §6World: §7world", phrases.get("infoWorld", "world", "world"));
+    }
+
+    @Test
+    void everyMessageTheCodeUsesExists() throws Exception {
+        YamlConfiguration defaults = new YamlConfiguration();
+        defaults.loadFromString(new String(
+                MineResetNeo.class.getResourceAsStream("/messages.yml").readAllBytes(), StandardCharsets.UTF_8));
+        // The first argument after these is a message's name, or a choice between two.
+        Pattern use = Pattern.compile("(?:\\btell\\(\\w+, |new UserError\\(|[pP]hrases(?:\\(\\))?\\.get\\("
+                + "|selectPoint\\(s, a, \\w+, |parseMinutes\\(\\w+, )([^,;]*)");
+        Pattern name = Pattern.compile("\"(\\w+)\"");
+        Set<String> used = new TreeSet<>();
+        List<Path> sources;
+        try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
+            sources = files.filter(file -> file.toString().endsWith(".java")).toList();
+        }
+        for (Path source : sources) {
+            Matcher uses = use.matcher(Files.readString(source));
+            while (uses.find()) {
+                Matcher names = name.matcher(uses.group(1));
+                while (names.find()) {
+                    used.add(names.group(1));
+                }
+            }
+        }
+        assertTrue(used.containsAll(List.of("mineCreated", "blockSetFull", "firstCornerSet", "badWarnings",
+                "flagOff", "warningsSet", "unknownBlock", "announceWarning", "saveFailed")), "finds every way a message is named: " + used);
+        assertEquals(List.of(), used.stream().filter(key -> !defaults.isString(key)).toList(), "not in messages.yml");
+    }
+
+    @Test
+    void placeholdersNeedAValue() {
+        assertThrows(IllegalArgumentException.class, () -> plugin.getPhrases().get("mineDeleted", "mine"));
     }
 
     @Test

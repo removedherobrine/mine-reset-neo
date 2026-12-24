@@ -45,12 +45,15 @@ final class MineStore {
         List<Mine> mines = new ArrayList<>();
         for (Path file : files) {
             try {
-                Mine mine = read(Files.readString(file));
+                List<String> unknownBlocks = new ArrayList<>();
+                Mine mine = read(Files.readString(file), unknownBlocks);
                 if (mines.stream().anyMatch(other -> other.getName().equalsIgnoreCase(mine.getName()))) {
                     throw new InvalidConfigurationException("another mine is already called " + mine.getName());
                 }
                 mines.add(mine);
-                backUpIfIncomplete(file, mine);
+                if (!unknownBlocks.isEmpty()) {
+                    backUp(file, mine);
+                }
             } catch (IOException | InvalidConfigurationException | RuntimeException e) {
                 logger.log(Level.SEVERE, "Could not load mine from " + file, e);
             }
@@ -59,16 +62,18 @@ final class MineStore {
     }
 
     /** Saving the mine will drop blocks this server doesn't know, so keep the original for the user to fix. */
-    private void backUpIfIncomplete(Path file, Mine mine) throws IOException {
-        if (!mine.hasUnknownBlocks()) {
-            return;
-        }
+    private void backUp(Path file, Mine mine) throws IOException {
         Path backup = file.resolveSibling(file.getFileName() + "." + System.currentTimeMillis() + ".bak");
         Files.copy(file, backup);
         logger.warning("The original file of mine '" + mine.getName() + "' was kept as " + backup.getFileName());
     }
 
     Mine read(String yaml) throws InvalidConfigurationException {
+        return read(yaml, new ArrayList<>());
+    }
+
+    /** @param unknownBlocks gets the blocks in the file that this server doesn't know, which are left out */
+    private Mine read(String yaml, List<String> unknownBlocks) throws InvalidConfigurationException {
         YamlConfiguration config = new YamlConfiguration();
         config.loadFromString(yaml);
         ConfigurationSection data = config.getConfigurationSection("mine");
@@ -88,21 +93,20 @@ final class MineStore {
         ConfigurationSection composition = data.getConfigurationSection("composition");
         if (composition != null) {
             for (String key : composition.getKeys(false)) {
-                BlockData block = readBlock(mine, key);
+                BlockData block = readBlock(mine, key, unknownBlocks);
                 if (block != null) {
-                    mine.getComposition().put(block, composition.getDouble(key));
+                    mine.loadBlock(block, composition.getDouble(key));
                 }
             }
         }
         String surface = data.getString("surface", "");
         if (!surface.isEmpty()) {
-            mine.setSurface(readBlock(mine, surface));
+            mine.setSurface(readBlock(mine, surface, unknownBlocks));
         }
-        // The second names are the ones used before the flags were renamed.
-        mine.setFillMode(data.getBoolean("fillOnlyAir", data.getBoolean("fillMode")));
-        mine.setIgnoreLadders(data.getBoolean("keepLadders", data.getBoolean("ignoreLadders")));
-        mine.setSilent(data.getBoolean("silent", data.getBoolean("isSilent")));
-        mine.setAutoPickup(data.getBoolean("autoPickup"));
+        for (MineFlag flag : MineFlag.values()) {
+            boolean before = flag.oldName() != null && data.getBoolean(flag.oldName());
+            mine.set(flag, data.getBoolean(flag.displayName(), before));
+        }
 
         mine.setResetDelay(Math.max(0, data.getInt("resetDelay")));
         int clock = data.getInt("resetClock");
@@ -116,12 +120,12 @@ final class MineStore {
         return mine;
     }
 
-    private BlockData readBlock(Mine mine, String text) {
+    private BlockData readBlock(Mine mine, String text, List<String> unknownBlocks) {
         try {
             return Blocks.parse(text);
         } catch (UserError e) {
             logger.warning("Mine '" + mine.getName() + "' uses unknown block '" + text + "', leaving it out.");
-            mine.setHasUnknownBlocks();
+            unknownBlocks.add(text);
             return null;
         }
     }
@@ -152,10 +156,9 @@ final class MineStore {
         mine.getComposition().forEach((block, fraction) -> composition.put(Blocks.describe(block), fraction));
         data.createSection("composition", composition);
         data.set("surface", mine.getSurface() == null ? "" : Blocks.describe(mine.getSurface()));
-        data.set("fillOnlyAir", mine.isFillMode());
-        data.set("keepLadders", mine.isIgnoreLadders());
-        data.set("silent", mine.isSilent());
-        data.set("autoPickup", mine.isAutoPickup());
+        for (MineFlag flag : MineFlag.values()) {
+            data.set(flag.displayName(), mine.has(flag));
+        }
         data.set("resetDelay", mine.getResetDelay());
         data.set("resetClock", mine.getMinutesUntilReset());
         data.set("resetPercent", mine.getResetPercent());
@@ -174,7 +177,8 @@ final class MineStore {
         return config.saveToString();
     }
 
-    void save(Mine mine) {
+    /** @return whether the mine is in its file now; if not, the reason was logged */
+    boolean save(Mine mine) {
         Path file = fileOf(mine.getName());
         Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
         try {
@@ -182,9 +186,36 @@ final class MineStore {
             // Write to the side first so a crash can't leave a half-written mine behind.
             Files.writeString(temporary, write(mine));
             Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
+            return true;
         } catch (IOException e) {
             logger.log(Level.SEVERE, "Could not save mine '" + mine.getName() + "'", e);
+            return false;
         }
+    }
+
+    /**
+     * Gives the mine another name and moves it to the file for that name.
+     *
+     * @return whether that worked; if not, the mine keeps its name and its file
+     */
+    boolean rename(Mine mine, String newName) {
+        String oldName = mine.getName();
+        Path oldFile = fileOf(oldName);
+        mine.setName(newName);
+        // The new file first, so that there is no moment without a file.
+        if (!save(mine)) {
+            mine.setName(oldName);
+            return false;
+        }
+        try {
+            // Where file names ignore case, a name that only changed its capitals is still the same file.
+            if (Files.exists(oldFile) && !Files.isSameFile(oldFile, fileOf(newName))) {
+                Files.delete(oldFile);
+            }
+        } catch (IOException e) {
+            logger.log(Level.SEVERE, "Could not delete the old file of mine '" + newName + "', " + oldFile, e);
+        }
+        return true;
     }
 
     void delete(Mine mine) {
