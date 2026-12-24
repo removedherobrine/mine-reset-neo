@@ -65,6 +65,7 @@ public class MineResetNeo extends JavaPlugin {
         command.setExecutor(executor);
         command.setTabCompleter(executor);
         getServer().getPluginManager().registerEvents(new AutoPickupListener(this), this);
+        getServer().getPluginManager().registerEvents(new MineChangeListener(this), this);
         getServer().getScheduler().runTaskTimer(this, this::tickMinute, TICKS_PER_MINUTE, TICKS_PER_MINUTE);
     }
 
