@@ -33,7 +33,8 @@ Minecraft versions.
 
 ## Quick start
 
-Put the jar in the server's `plugins` folder and restart. Then, in the game:
+Download the jar of the [latest release](https://github.com/removedherobrine/mine-reset-neo/releases/latest), put it in
+the server's `plugins` folder and restart. Then, in the game:
 
 ```
 /mrn pos1                                 look at one corner

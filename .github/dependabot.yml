@@ -1,0 +1,10 @@
+# The workflows name each action by its commit, so that a moved tag can't change what runs.
+# This proposes the newer commits.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
