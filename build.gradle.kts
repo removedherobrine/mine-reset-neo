@@ -3,7 +3,6 @@ plugins {
 }
 
 group = "io.github.removedherobrine"
-version = "1.0.0"
 
 // Oldest API we support. Override to check source compatibility with another one:
 //   gradlew compileJava -PspigotApi=26.4.1-R0.1-SNAPSHOT
@@ -39,7 +38,8 @@ tasks.withType<JavaCompile>().configureEach {
 tasks.compileJava {
     // Java 21 bytecode runs on 1.21 servers as well as 26.x (Java 25) ones.
     options.release = 21
-    options.compilerArgs.add("-Xlint:all,-deprecation,-removal,-classfile,-processing")
+    // A warning fails the build, so that none pile up.
+    options.compilerArgs.addAll(listOf("-Xlint:all,-deprecation,-removal,-classfile,-processing", "-Werror"))
 }
 
 tasks.processResources {
@@ -51,6 +51,12 @@ tasks.processResources {
 
 tasks.jar {
     from(files("LICENSE", "NOTICE")) { into("META-INF") }
+}
+
+// No file times and a fixed file order in the jar, so that the same sources and the same JDK give the same bytes.
+tasks.withType<AbstractArchiveTask>().configureEach {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
 }
 
 tasks.test {
