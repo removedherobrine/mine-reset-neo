@@ -1,17 +1,28 @@
-# MineResetNeo
+<div align="center">
+  <img src="assets/icon.png" alt="" width="128">
+  <h1>MineResetNeo</h1>
+  <p>A Minecraft server plugin that keeps your mines full.</p>
+</div>
 
-Refills mines with a random mix of blocks, on command or on a timer.
+MineResetNeo turns any region of your world into a mine that refills itself. Choose the area and its blocks, and the plugin resets it on a schedule, when it runs low, or on command. Built primarily for prison servers; runs on Spigot and Paper.
 
-MineResetNeo is a fork of [MineResetLite](https://dev.bukkit.org/projects/mineresetlite), rewritten for current servers
-and block ids.
+MineResetNeo is an open-source fork of [MineResetLite](https://dev.bukkit.org/projects/mineresetlite), rewritten for current
+Minecraft versions.
 
 ## Features
 
-- Timed resets, with warnings before they happen
-- Any mix of blocks, set in percentages
-- Optional top layer, such as grass
-- Mined items can go straight into the player's inventory
-- Every message can be changed
+- **Unlimited mines**: mark two corners and you have a mine
+- **Custom block mixes**: any blocks, each with its own percentage
+- **Automatic resets**: on a timer, or when a mine runs low
+- **Manual resets**: one mine or all of them, with a single command
+- **Reset warnings**: announced in chat before a mine refills
+- **Player safety**: anyone inside is moved out as the mine refills
+- **Auto pickup**: mined items go straight to the inventory
+- **No lag spikes**: big mines refill gradually
+- **Surface layer**: top a mine with grass, or any other block
+- **Custom messages**: every line can be changed in `messages.yml`
+- **Permissions**: one for each command
+- **WorldEdit support**: use a selection instead of two corners
 
 ## Requirements
 
@@ -38,33 +49,29 @@ With WorldEdit, you can select the area with its wand instead of `pos1` and `pos
 
 ## Commands
 
-`/mrn help` lists the commands, and `/mrn help <command>` explains one. `/mineresetneo`, `/mr`, `/mine` and `/minereset`
-work too.
+`/mrn help` lists the commands, and `/mrn help <command>` explains one. `/mineresetneo` works too.
 
-Ops can use everything. For other players, each permission below starts with `mineresetneo.`, and `mineresetneo.*`
-gives all of them.
+Ops can use everything. For other players, give the permission of each command, or `mineresetneo.*` for all of them.
 
 | Command | What it does | Permission |
 | --- | --- | --- |
-| `list` | List all mines | `mine.list` |
-| `info [mine]` | Show a mine's settings | `mine.info` |
-| `pos1 [-feet]`, `pos2 [-feet]` | Set the corners | `mine.create` or `mine.redefine` |
-| `create <mine>` | Create a mine | `mine.create` |
-| `redefine <mine>` | Change a mine's area | `mine.redefine` |
-| `set <mine> <block> <%>` | Set a block's share | `mine.composition` |
-| `unset <mine> <block>` | Remove a block | `mine.composition` |
-| `reset <mine>` | Reset a mine | `mine.reset` |
-| `resetall` | Reset all mines | `mine.reset` |
-| `flag <mine> <flag> <value>` | Change a setting | `mine.flag` |
-| `reschedule` | Restart all countdowns | `mine.flag` |
-| `tp <mine>` | Go to a mine | `mine.tp` |
-| `settp <mine>` | Set where players go when it resets | `mine.settp` |
-| `removetp <mine>` | Send them to the top of the mine again | `mine.removetp` |
-| `rename <mine> <new name>` | Rename a mine | `mine.rename` |
-| `delete <mine>` | Delete a mine; its blocks stay | `mine.delete` |
-| `reload` | Load `config.yml` and `messages.yml` again | `reload` |
-
-Mine names can have spaces and colour codes, like `&bDiamond Mine`. You can type the name with or without the codes.
+| `list` | List all mines | `mineresetneo.list` |
+| `info [mine]` | Show a mine's settings | `mineresetneo.info` |
+| `pos1 [-feet]`, `pos2 [-feet]` | Set the corners | `mineresetneo.create` or `mineresetneo.redefine` |
+| `create <mine>` | Create a mine | `mineresetneo.create` |
+| `redefine <mine>` | Change a mine's area | `mineresetneo.redefine` |
+| `set <mine> <block> <%>` | Set a block's share | `mineresetneo.composition` |
+| `unset <mine> <block>` | Remove a block | `mineresetneo.composition` |
+| `reset <mine>` | Reset a mine | `mineresetneo.reset` |
+| `resetall` | Reset all mines | `mineresetneo.reset` |
+| `flag <mine> <flag> <value>` | Change a setting | `mineresetneo.flag` |
+| `reschedule` | Restart all countdowns | `mineresetneo.flag` |
+| `tp <mine>` | Go to a mine | `mineresetneo.tp` |
+| `settp <mine>` | Set where players go when it resets | `mineresetneo.settp` |
+| `removetp <mine>` | Send them to the top of the mine again | `mineresetneo.removetp` |
+| `rename <mine> <new name>` | Rename a mine | `mineresetneo.rename` |
+| `delete <mine>` | Delete a mine; its blocks stay | `mineresetneo.delete` |
+| `reload` | Load `config.yml` and `messages.yml` again | `mineresetneo.reload` |
 
 Blocks use current ids such as `minecraft:oak_planks`, optionally with states, like `minecraft:oak_log[axis=x]`.
 
