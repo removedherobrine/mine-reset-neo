@@ -54,32 +54,32 @@ final class MineCommand implements TabExecutor {
 
     MineCommand(MineResetNeo plugin) {
         this.plugin = plugin;
-        List<String> select = List.of("mine.create", "mine.redefine");
+        List<String> select = List.of("create", "redefine");
         // In the order help lists them. The descriptions are in messages.yml.
         this.subs = List.of(
-                new Sub(List.of("list", "l"), "", List.of("mine.list"), 0, 0, false, this::list),
-                new Sub(List.of("info", "i"), "[mine]", List.of("mine.info"), 0, ANY, false, this::info),
+                new Sub(List.of("list", "l"), "", List.of("list"), 0, 0, false, this::list),
+                new Sub(List.of("info", "i"), "[mine]", List.of("info"), 0, ANY, false, this::info),
                 new Sub(List.of("pos1", "p1"), "[-feet]", select, 0, 1, true,
                         (s, a) -> selectPoint(s, a, firstPoints, "firstCornerSet")),
                 new Sub(List.of("pos2", "p2"), "[-feet]", select, 0, 1, true,
                         (s, a) -> selectPoint(s, a, secondPoints, "secondCornerSet")),
-                new Sub(List.of("create", "save"), "<mine>", List.of("mine.create"), 1, ANY, true, this::create),
+                new Sub(List.of("create", "save"), "<mine>", List.of("create"), 1, ANY, true, this::create),
                 new Sub(List.of("redefine", "define"), "<mine>",
-                        List.of("mine.redefine"), 1, ANY, true, this::redefine),
+                        List.of("redefine"), 1, ANY, true, this::redefine),
                 new Sub(List.of("set", "add"), "<mine> <block> <%>",
-                        List.of("mine.composition"), 3, ANY, false, this::setBlock),
+                        List.of("composition"), 3, ANY, false, this::setBlock),
                 new Sub(List.of("unset", "remove", "-"), "<mine> <block>",
-                        List.of("mine.composition"), 2, ANY, false, this::unsetBlock),
-                new Sub(List.of("reset", "r"), "<mine>", List.of("mine.reset"), 1, ANY, false, this::reset),
-                new Sub(List.of("resetall"), "", List.of("mine.reset"), 0, 0, false, this::resetAll),
-                new Sub(List.of("flag", "f"), "<mine> <flag> <value>", List.of("mine.flag"), 3, ANY, false, this::flag),
-                new Sub(List.of("reschedule"), "", List.of("mine.flag"), 0, 0, false, this::reschedule),
-                new Sub(List.of("tp", "teleport"), "<mine>", List.of("mine.tp"), 1, ANY, true, this::teleport),
-                new Sub(List.of("settp", "stp"), "<mine>", List.of("mine.settp"), 1, ANY, true, this::setTeleport),
+                        List.of("composition"), 2, ANY, false, this::unsetBlock),
+                new Sub(List.of("reset", "r"), "<mine>", List.of("reset"), 1, ANY, false, this::reset),
+                new Sub(List.of("resetall"), "", List.of("reset"), 0, 0, false, this::resetAll),
+                new Sub(List.of("flag", "f"), "<mine> <flag> <value>", List.of("flag"), 3, ANY, false, this::flag),
+                new Sub(List.of("reschedule"), "", List.of("flag"), 0, 0, false, this::reschedule),
+                new Sub(List.of("tp", "teleport"), "<mine>", List.of("tp"), 1, ANY, true, this::teleport),
+                new Sub(List.of("settp", "stp"), "<mine>", List.of("settp"), 1, ANY, true, this::setTeleport),
                 new Sub(List.of("removetp", "rtp"), "<mine>",
-                        List.of("mine.removetp"), 1, ANY, false, this::removeTeleport),
-                new Sub(List.of("rename"), "<mine> <new name>", List.of("mine.rename"), 2, ANY, false, this::rename),
-                new Sub(List.of("delete"), "<mine>", List.of("mine.delete"), 1, ANY, false, this::delete),
+                        List.of("removetp"), 1, ANY, false, this::removeTeleport),
+                new Sub(List.of("rename"), "<mine> <new name>", List.of("rename"), 2, ANY, false, this::rename),
+                new Sub(List.of("delete"), "<mine>", List.of("delete"), 1, ANY, false, this::delete),
                 new Sub(List.of("reload"), "", List.of("reload"), 0, 0, false, this::reload),
                 new Sub(List.of("about"), "", List.of(), 0, 0, false, this::about),
                 new Sub(List.of("help", "?"), "[command]", List.of(), 0, ANY, false, this::help));

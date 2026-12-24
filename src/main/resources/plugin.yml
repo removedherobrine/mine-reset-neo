@@ -7,7 +7,7 @@ description: A lightweight solution for mine management.
 softdepend: [WorldEdit, FastAsyncWorldEdit]
 commands:
   mineresetneo:
-    aliases: [mrn, mr, mine, minereset]
+    aliases: [mrn]
     description: Manage mines.
     usage: /<command> help
 permissions:
@@ -15,15 +15,15 @@ permissions:
     default: op
     children:
       mineresetneo.reload: true
-      mineresetneo.mine.list: true
-      mineresetneo.mine.create: true
-      mineresetneo.mine.redefine: true
-      mineresetneo.mine.info: true
-      mineresetneo.mine.composition: true
-      mineresetneo.mine.reset: true
-      mineresetneo.mine.flag: true
-      mineresetneo.mine.rename: true
-      mineresetneo.mine.delete: true
-      mineresetneo.mine.tp: true
-      mineresetneo.mine.settp: true
-      mineresetneo.mine.removetp: true
+      mineresetneo.list: true
+      mineresetneo.create: true
+      mineresetneo.redefine: true
+      mineresetneo.info: true
+      mineresetneo.composition: true
+      mineresetneo.reset: true
+      mineresetneo.flag: true
+      mineresetneo.rename: true
+      mineresetneo.delete: true
+      mineresetneo.tp: true
+      mineresetneo.settp: true
+      mineresetneo.removetp: true

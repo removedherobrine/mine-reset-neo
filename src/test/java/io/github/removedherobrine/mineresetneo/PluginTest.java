@@ -246,12 +246,12 @@ class PluginTest {
         createMine("a");
         PlayerMock player = server.addPlayer();
         assertTrue(mrn(player, "delete a").contains("don't have permission"));
-        player.addAttachment(plugin, "mineresetneo.mine.delete", true);
+        player.addAttachment(plugin, "mineresetneo.delete", true);
         assertTrue(mrn(player, "delete a").contains("Deleted a."));
         assertFalse(Files.exists(file("a.mine.yml")));
 
         createMine("b");
-        player.addAttachment(plugin, "mineresetneo.mine.delete", false);
+        player.addAttachment(plugin, "mineresetneo.delete", false);
         assertTrue(mrn(player, "delete b").contains("don't have permission"));
     }
 
