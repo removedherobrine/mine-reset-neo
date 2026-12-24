@@ -1,0 +1,171 @@
+# All messages of MineResetNeo. Use /mrn reload after changing them.
+#
+# Colours start with &, like &6 for gold; write && for a normal &. Words in {braces} are filled in by the plugin
+# and can be moved or left out. A message set to "" isn't shown. A deleted message returns with its default text.
+# {prefix} is the prefix message below. Remove it from a message to show that one without it.
+
+# General
+prefix: "&6&lMRN &8» "
+header: "&8&m            &r &6&lMineResetNeo &8&m            "
+usage: "{prefix}&cUsage: /mrn {command}"
+unknownCommand: "{prefix}&cUnknown command. Try /mrn help"
+noPermission: "{prefix}&cYou don't have permission."
+playersOnly: "{prefix}&cOnly players can use this command."
+helpLine: "&8» &6/mrn {command} &8- &7{description}"
+helpDetail: "&7  {text}"
+aboutVersion: "&8» &6Version: &7{version}"
+aboutAuthor: "&8» &6Author: &7{author}"
+aboutHelp: "&8» &6Commands: &7/mrn help"
+
+# Finding mines
+mineList: "{prefix}&6Mines ({count}): &7{mines}"
+mineListEmpty: "{prefix}&7No mines yet."
+unknownMine: "{prefix}&cNo mine called {mine}."
+notInsideAMine: "{prefix}&cYou aren't in a mine. Use /mrn info <mine>"
+worldNotLoaded: "{prefix}&cWorld {world} isn't loaded."
+
+# Selecting, creating and deleting
+firstCornerSet: "{prefix}&6First corner set: &7{x}, {y}, {z}"
+secondCornerSet: "{prefix}&6Second corner set: &7{x}, {y}, {z}"
+noTargetBlock: "{prefix}&cLook at a block, or use -feet."
+noSelection: "{prefix}&cSelect an area first, with WorldEdit or /mrn pos1 and pos2."
+differentWorlds: "{prefix}&cBoth corners must be in the same world."
+mineExists: "{prefix}&cThere is already a mine called {mine}."
+nameTooLong: "{prefix}&cMine names can have at most {max} characters."
+mineCreated: "{prefix}&7Created &e{mine}&7. Add blocks with &6/mrn set"
+mineRedefined: "{prefix}&7Changed the area of &e{mine}&7."
+mineRenamed: "{prefix}&7Renamed &e{old}&7 to &e{mine}&7."
+mineDeleted: "{prefix}&7Deleted &e{mine}&7."
+
+# Blocks
+blockSet: "{prefix}&e{mine}: &7{percent}% {block} ({empty}% empty)"
+blockSetFull: "{prefix}&e{mine}: &7{percent}% {block}"
+blockRemoved: "{prefix}&e{mine}: &7removed {block} ({empty}% empty)"
+blockNotInMine: "{prefix}&c{mine} has no {block}."
+unknownBlock: "{prefix}&cUnknown block {block}. Example: minecraft:stone"
+notABlock: "{prefix}&c{block} is not a block."
+badPercentage: "{prefix}&cPercentage must be above 0 and at most 100."
+over100Percent: "{prefix}&cThat is over 100%. Only {left}% is left."
+
+# /mrn info
+infoHeader: "&8&m            &r &6&l{mine} &8&m            "
+infoWorld: "&8» &6World: &7{world}"
+infoArea: "&8» &6Area: &7{from} to {to} ({blocks} blocks)"
+infoBlocks: "&8» &6Blocks: &7{blocks}"
+infoBlock: "{percent}% {block}"
+infoNoBlocks: "&8» &6Blocks: &7none"
+infoSurface: "&8» &6Surface: &7{block}"
+infoResets: "&8» &6Resets: &7every {minutes}m, next in {left}m"
+infoResetPercent: "&8» &6Resets at: &7{percent}% left, now {left}%"
+infoNoResets: "&8» &6Resets: &7manual only"
+infoWarnings: "&8» &6Warnings: &7{minutes}"
+infoExit: "&8» &6Exit: &7{world}, {x}, {y}, {z}"
+infoFlags: "&8» &6Flags: &7{flags}"
+
+# Resets
+announceReset: "{prefix}&e{mine} &7was reset by &e{player}&7."
+announceResetAll: "{prefix}&7All mines were reset by &e{player}&7."
+announceAutoReset: "{prefix}&e{mine} &7was reset."
+announceWarning: "{prefix}&e{mine} &7resets in &e{minutes}m&7."
+silentReset: "{prefix}&7Reset &e{mine}&7 silently."
+resetAll: "{prefix}&7Reset all mines ({count})."
+console: "Console"
+
+# Flags
+unknownFlag: "{prefix}&cUnknown flag {flag}. See /mrn help flag"
+flagOn: "{prefix}&e{mine}: &7{flag} is on"
+flagOff: "{prefix}&e{mine}: &7{flag} is off"
+badBoolean: "{prefix}&cUse true or false."
+resetDelaySet: "{prefix}&e{mine} &7now resets every {minutes}m."
+resetDelayCleared: "{prefix}&e{mine} &7no longer resets automatically."
+resetPercentSet: "{prefix}&e{mine} &7now resets when {percent}% of its blocks are left."
+resetPercentCleared: "{prefix}&e{mine} &7no longer resets by blocks left."
+badResetPercent: "{prefix}&cUse a whole percentage from 0 to 99."
+badResetDelay: "{prefix}&cMinutes must be a whole number, 0 or more."
+warningsSet: "{prefix}&e{mine} &7now warns at {minutes}."
+warningsCleared: "{prefix}&e{mine} &7no longer warns before a reset."
+badWarnings: "{prefix}&cUse minutes below the reset delay, like 5,1"
+warningsNeedDelay: "{prefix}&cSet resetDelay first."
+surfaceSet: "{prefix}&e{mine} &7is now topped with {block}."
+surfaceCleared: "{prefix}&e{mine} &7no longer has a surface block."
+rescheduled: "{prefix}&7Restarted all countdowns."
+reloaded: "{prefix}&7Reloaded config.yml and messages.yml."
+reloadFailed: "{prefix}&c{file} has a mistake, so nothing was reloaded. See the console."
+
+# Where players go when a mine resets
+exitPointSet: "{prefix}&7Set the exit point of &e{mine}&7 to where you stand."
+exitPointRemoved: "{prefix}&7Removed the exit point of &e{mine}&7."
+
+# /mrn help shows the descriptions, /mrn help <command> adds the details.
+help:
+  list:
+    description: "List all mines"
+  info:
+    description: "Show a mine's settings"
+    details:
+      - "Without a name, shows the mine you are standing in."
+  pos1:
+    description: "Set the first corner"
+    details:
+      - "Uses the block you look at, or where you stand with -feet."
+  pos2:
+    description: "Set the second corner"
+    details:
+      - "Uses the block you look at, or where you stand with -feet."
+  create:
+    description: "Create a mine"
+    details:
+      - "Uses your WorldEdit selection, or else pos1 and pos2."
+  redefine:
+    description: "Change a mine's area"
+    details:
+      - "Uses your WorldEdit selection, or else pos1 and pos2."
+  set:
+    description: "Set a block's share"
+    details:
+      - "Example: /mrn set Coal minecraft:coal_ore 20%"
+      - "Whatever is missing to 100% is filled with air."
+  unset:
+    description: "Remove a block"
+  reset:
+    description: "Reset a mine"
+  resetall:
+    description: "Reset all mines"
+  flag:
+    description: "Change a setting"
+    details:
+      - "&6resetDelay&7: minutes between resets, 0 for never"
+      - "&6resetPercent&7: reset when this % of blocks is left, 0 for never"
+      - "&6resetWarnings&7: minutes to warn at, like 5,1 (0 for none)"
+      - "&6surface&7: block for the top layer, air for none"
+      - "&6fillOnlyAir&7: only fill in air blocks (true/false)"
+      - "&6silent&7: don't announce resets or warnings (true/false)"
+      - "&6keepLadders&7: don't replace ladders (true/false)"
+      - "&6autoPickup&7: mined items go to the inventory (true/false)"
+  reschedule:
+    description: "Restart all countdowns"
+  tp:
+    description: "Go to a mine"
+  settp:
+    description: "Set the reset exit point"
+    details:
+      - "Players in the mine are sent to where you stand now."
+      - "Ignored while that is inside the mine."
+  removetp:
+    description: "Remove the exit point"
+    details:
+      - "Players are moved to the top of the mine again."
+  rename:
+    description: "Rename a mine"
+  delete:
+    description: "Delete a mine"
+    details:
+      - "Can't be undone. The blocks in the world stay."
+  reload:
+    description: "Reload settings and messages"
+    details:
+      - "Loads config.yml and messages.yml again."
+  about:
+    description: "Show the plugin version"
+  help:
+    description: "Explain a command"
