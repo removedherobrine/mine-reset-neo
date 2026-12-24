@@ -229,4 +229,9 @@ public class MineResetNeo extends JavaPlugin {
     Phrases getPhrases() {
         return phrases;
     }
+
+    boolean hasWorldEdit() {
+        return getServer().getPluginManager().isPluginEnabled("WorldEdit")
+                || getServer().getPluginManager().isPluginEnabled("FastAsyncWorldEdit");
+    }
 }

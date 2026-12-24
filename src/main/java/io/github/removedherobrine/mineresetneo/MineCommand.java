@@ -194,6 +194,10 @@ final class MineCommand implements TabExecutor {
     }
 
     private Region selection(Player player) throws UserError {
+        Region selected = plugin.hasWorldEdit() ? WorldEditHook.selection(player) : null;
+        if (selected != null) {
+            return selected;
+        }
         Location first = firstPoints.get(player);
         Location second = secondPoints.get(player);
         if (first == null || second == null || first.getWorld() == null) {

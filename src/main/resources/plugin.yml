@@ -4,6 +4,7 @@ main: io.github.removedherobrine.mineresetneo.MineResetNeo
 api-version: '1.21'
 author: removedherobrine
 description: A lightweight solution for mine management.
+softdepend: [WorldEdit, FastAsyncWorldEdit]
 commands:
   mineresetneo:
     aliases: [mrn, mr, mine, minereset]
