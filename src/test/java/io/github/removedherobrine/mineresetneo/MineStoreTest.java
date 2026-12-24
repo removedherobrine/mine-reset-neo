@@ -1,0 +1,103 @@
+// Copyright 2026 removedherobrine. Based on MineResetLite, see NOTICE.
+// SPDX-License-Identifier: Apache-2.0
+
+package io.github.removedherobrine.mineresetneo;
+
+import org.bukkit.Material;
+import org.junit.jupiter.api.Test;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** How mines are saved, loaded and renamed. */
+class MineStoreTest extends PluginTestBase {
+    @Test
+    void createsNormalisedRegionAndSavesIt() {
+        Mine mine = createMine("My Mine");
+        assertEquals(new Region("world", 0, 10, 0, 4, 14, 4), mine.getRegion());
+        assertEquals(mine.getRegion(), reloaded(mine).getRegion());
+        assertTrue(mrn("create my mine").contains("There is already a mine called my mine."));
+    }
+
+    @Test
+    void namesCannotEscapeTheFolder() {
+        createMine("../../evil*");
+        assertTrue(Files.exists(file("..%2F..%2Fevil%2A.mine.yml")));
+    }
+
+    @Test
+    void mineInUnloadedWorldIsKeptButNotUsed() throws Exception {
+        Mine mine = new Mine("Far", new Region("not_loaded", 1, 2, 3, 4, 5, 6));
+        mine.getComposition().put(Material.STONE.createBlockData(), 0.25);
+        mine.setResetDelay(30);
+        mine.setMinutesUntilReset(12);
+        mine.setResetWarnings(List.of(10, 5));
+        String yaml = MineStore.write(mine);
+        assertTrue(yaml.contains("minecraft:stone: 0.25"));
+        Mine read = plugin.getStore().read(yaml);
+        assertEquals(yaml, MineStore.write(read));
+        assertEquals(12, read.getMinutesUntilReset());
+        assertNull(read.getWorld());
+        plugin.getMines().add(read);
+        assertTrue(mrn("reset far").contains("isn't loaded"));
+        assertTrue(mrn("tp far").contains("isn't loaded"));
+    }
+
+    @Test
+    void keepsOriginalFileWhenABlockIsUnknown() throws Exception {
+        Mine mine = createMine("a");
+        mrn("set a stone 50%");
+        String original = Files.readString(file("a.mine.yml")).replace("minecraft:stone:", "minecraft:removed_block: 0.25\n    minecraft:stone:");
+        Files.writeString(file("a.mine.yml"), original);
+        assertEquals(1, reloaded(mine).getComposition().size());
+        try (var files = Files.list(file(""))) {
+            Path backup = files.filter(f -> f.toString().endsWith(".bak")).findFirst().orElseThrow();
+            assertEquals(original, Files.readString(backup));
+        }
+    }
+
+    @Test
+    void renamesMines() {
+        Mine big = createMine("Big");
+        Mine bigMine = createMine("Big Mine");
+        mrn("flag Big Mine resetDelay 5");
+        assertEquals("Renamed Big Mine to Deep Hole.", mrn("rename big mine Deep Hole"));
+        assertSame(bigMine, plugin.findMine("deep hole"));
+        assertSame(big, plugin.findMine("big"));
+        assertNull(plugin.findMine("Big Mine"));
+        assertFalse(plugin.getStore().exists("Big Mine"));
+        assertEquals(5, reloaded(bigMine).getResetDelay());
+        assertEquals(2, store().loadAll().size());
+
+        assertEquals("Renamed Big to BIG.", mrn("rename Big BIG"));
+        assertEquals("BIG", reloaded(big).getName());
+        assertEquals("Renamed BIG to Red.", mrn("rename big &4Red"));
+        assertEquals("Renamed Red to Coal.", mrn("rename Red Coal"));
+
+        assertEquals("There is already a mine called deep hole.", mrn("rename Coal deep hole"));
+        assertEquals("Mine names can have at most 32 characters.", mrn("rename Coal " + "a".repeat(33)));
+        assertEquals("No mine called Nothing.", mrn("rename Nothing x"));
+        assertEquals("Usage: /mrn rename <mine> <new name>", mrn("rename Coal"));
+        assertEquals("You don't have permission.", mrn(server.addPlayer(), "rename Coal x"));
+    }
+
+    @Test
+    void oldFlagNamesStillWork() throws Exception {
+        Mine mine = createMine("a");
+        assertEquals("a: silent is on", mrn("flag a isSilent true"));
+        assertEquals("a: keepLadders is on", mrn("flag a ignoreLadders true"));
+        assertEquals("a: fillOnlyAir is on", mrn("flag a fillMode true"));
+        String saved = Files.readString(file("a.mine.yml"));
+        assertTrue(saved.contains("silent: true") && saved.contains("keepLadders: true") && saved.contains("fillOnlyAir: true"));
+        assertFalse(saved.contains("isSilent"));
+
+        // A file from before the rename.
+        Mine old = plugin.getStore().read(saved.replace("silent:", "isSilent:").replace("keepLadders:", "ignoreLadders:")
+                .replace("fillOnlyAir:", "fillMode:"));
+        assertTrue(old.isSilent() && old.isIgnoreLadders() && old.isFillMode());
+        assertEquals(mine.getName(), old.getName());
+    }
+}
