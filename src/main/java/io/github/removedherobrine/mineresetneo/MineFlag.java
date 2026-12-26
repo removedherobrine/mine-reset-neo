@@ -19,7 +19,7 @@ enum MineFlag {
     /**
      * @param name as shown, typed and saved
      * @param oldName what it was called before the flags were renamed, in commands and in mine files; null if nothing
-     * @param otherNames more names that /mrn flag accepts
+     * @param otherNames more names that /mine flag accepts
      */
     MineFlag(String name, String oldName, String... otherNames) {
         this.name = name;

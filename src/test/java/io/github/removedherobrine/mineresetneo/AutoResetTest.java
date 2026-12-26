@@ -22,14 +22,14 @@ class AutoResetTest extends PluginTestBase {
     @Test
     void automaticResetWarnsThenResets() {
         Mine mine = createMine("a");
-        mrn("set a stone 100%");
-        assertTrue(mrn("flag a resetWarnings 1").contains("Set resetDelay first"));
-        mrn("flag a resetDelay 3");
-        assertTrue(mrn("flag a resetWarnings 3").contains("Use minutes below"));
-        mrn("flag a resetWarnings 2,1");
-        mrn("reset a");
+        mine("set a stone 100%");
+        assertTrue(mine("flag a resetWarnings 1").contains("Set resetDelay first"));
+        mine("flag a resetDelay 3");
+        assertTrue(mine("flag a resetWarnings 3").contains("Use minutes below"));
+        mine("flag a resetWarnings 2,1");
+        mine("reset a");
         breakAsOp(world.getBlockAt(0, 10, 0));
-        mrn("list");
+        mine("list");
         server.getScheduler().performTicks(1200);
         assertTrue(op.nextMessage().contains("resets in"));
         server.getScheduler().performTicks(1200);
@@ -40,8 +40,8 @@ class AutoResetTest extends PluginTestBase {
         assertEquals(125, count(Material.STONE));
         assertEquals(3, mine.getMinutesUntilReset());
 
-        mrn("flag a silent true");
-        mrn("flag a resetWarnings 0");
+        mine("flag a silent true");
+        mine("flag a resetWarnings 0");
         op.nextMessage();
         server.getScheduler().performTicks(3600);
         assertNull(op.nextMessage());
@@ -52,9 +52,9 @@ class AutoResetTest extends PluginTestBase {
     @Test
     void untouchedMinesSkipAutomaticResets() {
         Mine mine = createMine("a");
-        mrn("set a minecraft:dirt 100%");
-        mrn("flag a resetDelay 2");
-        mrn("flag a resetWarnings 1");
+        mine("set a minecraft:dirt 100%");
+        mine("flag a resetDelay 2");
+        mine("flag a resetWarnings 1");
         op.nextMessage();
 
         // New settings count as a change, so the first reset happens.
@@ -79,11 +79,11 @@ class AutoResetTest extends PluginTestBase {
         new BlockPlaceEvent(world.getBlockAt(0, 10, 0), world.getBlockAt(0, 10, 0).getState(), world.getBlockAt(0, 9, 0),
                 new ItemStack(Material.DIRT), op, true, EquipmentSlot.HAND).callEvent();
         assertTrue(mine.isTouched());
-        mrn("reset a");
+        mine("reset a");
         new EntityExplodeEvent(op, op.getLocation(), new ArrayList<>(List.of(world.getBlockAt(2, 12, 2))), 1,
                 ExplosionResult.DESTROY).callEvent();
         assertTrue(mine.isTouched());
-        mrn("reset a");
+        mine("reset a");
         breakAsOp(world.getBlockAt(40, 10, 40));
         assertFalse(mine.isTouched(), "outside the mine");
 
@@ -98,14 +98,14 @@ class AutoResetTest extends PluginTestBase {
     @Test
     void resetsWhenMinedDownToAPercentage() {
         Mine mine = createMine("a");
-        mrn("set a minecraft:dirt 100%");
-        mrn("reset a");
-        assertEquals("Use a whole percentage from 0 to 99.", mrn("flag a resetPercent 100"));
-        assertEquals("Use a whole percentage from 0 to 99.", mrn("flag a resetPercent x"));
-        assertEquals("a now resets when 80% of its blocks are left.", mrn("flag a resetPercent 80%"));
+        mine("set a minecraft:dirt 100%");
+        mine("reset a");
+        assertEquals("Use a whole percentage from 0 to 99.", mine("flag a resetPercent 100"));
+        assertEquals("Use a whole percentage from 0 to 99.", mine("flag a resetPercent x"));
+        assertEquals("a now resets when 80% of its blocks are left.", mine("flag a resetPercent 80%"));
         assertEquals(80, reloaded(mine).getResetPercent());
-        assertTrue(mrn("info a").contains("» Resets at: 80% left, now 100%"));
-        assertFalse(mrn("info a").contains("manual only"));
+        assertTrue(mine("info a").contains("» Resets at: 80% left, now 100%"));
+        assertFalse(mine("info a").contains("manual only"));
 
         // 125 blocks: with 24 mined, 80.8% is left.
         for (int i = 0; i < 24; i++) {
@@ -114,7 +114,7 @@ class AutoResetTest extends PluginTestBase {
         op.nextMessage();
         server.getScheduler().performTicks(1);
         assertNull(op.nextMessage());
-        assertTrue(mrn("info a").contains("now 80.8%"));
+        assertTrue(mine("info a").contains("now 80.8%"));
         // The counts are saved when the server stops, like the countdown.
         plugin.getStore().save(mine);
         assertEquals(24, reloaded(mine).getBlocksMined());
@@ -136,10 +136,10 @@ class AutoResetTest extends PluginTestBase {
         assertEquals("a was reset.", plain(op.nextMessage()));
         assertNull(op.nextMessage(), "once");
         assertEquals(125, count(Material.DIRT));
-        assertTrue(mrn("info a").contains("now 100%"));
+        assertTrue(mine("info a").contains("now 100%"));
 
         // Explosions count, and a silent mine resets without telling.
-        mrn("flag a silent true");
+        mine("flag a silent true");
         List<Block> blown = new ArrayList<>();
         for (int i = 0; i < 25; i++) {
             blown.add(world.getBlockAt(i % 5, 12, i / 5));
@@ -152,9 +152,9 @@ class AutoResetTest extends PluginTestBase {
         assertEquals(125, count(Material.DIRT));
 
         // Turned off, nothing happens. A mine that is partly air counts only its blocks.
-        assertEquals("a no longer resets by blocks left.", mrn("flag a resetPercent 0"));
-        mrn("set a minecraft:dirt 40%");
-        mrn("reset a");
+        assertEquals("a no longer resets by blocks left.", mine("flag a resetPercent 0"));
+        mine("set a minecraft:dirt 40%");
+        mine("reset a");
         long blocks = count(Material.DIRT);
         assertEquals(blocks, mine.getBlocksAtReset());
         assertTrue(blocks > 20 && blocks < 90, "about 50 of 125");
@@ -172,9 +172,9 @@ class AutoResetTest extends PluginTestBase {
     @Test
     void silentMinesDontWarn() {
         createMine("a");
-        mrn("flag a resetDelay 2");
-        mrn("flag a resetWarnings 1");
-        mrn("flag a silent true");
+        mine("flag a resetDelay 2");
+        mine("flag a resetWarnings 1");
+        mine("flag a silent true");
         op.nextMessage();
         server.getScheduler().performTicks(2400);
         assertNull(op.nextMessage());
@@ -183,9 +183,9 @@ class AutoResetTest extends PluginTestBase {
     @Test
     void blocksRemovedWithoutMiningAreCountedEachMinute() {
         Mine mine = createMine("a");
-        mrn("set a minecraft:dirt 100%");
-        mrn("reset a");
-        mrn("flag a resetPercent 50");
+        mine("set a minecraft:dirt 100%");
+        mine("reset a");
+        mine("flag a resetPercent 50");
 
         // Nobody is near: the mine isn't looked at, which would load its chunks.
         world.getBlockAt(0, 14, 0).setType(Material.AIR);
@@ -200,11 +200,11 @@ class AutoResetTest extends PluginTestBase {
         for (int i = 0; i < 25; i++) {
             world.getBlockAt(i % 5, 14, i / 5).setType(Material.AIR);
         }
-        assertTrue(mrn("info a").contains("now 100%"));
+        assertTrue(mine("info a").contains("now 100%"));
         op.nextMessage();
         server.getScheduler().performTicks(1201);
         assertNull(op.nextMessage());
-        assertTrue(mrn("info a").contains("now 80%"));
+        assertTrue(mine("info a").contains("now 80%"));
         assertEquals(100, count(Material.DIRT));
 
         // Blocks that came back are noticed too.
@@ -223,7 +223,7 @@ class AutoResetTest extends PluginTestBase {
         assertEquals(0, mine.getBlocksMined());
 
         // Without the flag, nobody counts.
-        mrn("flag a resetPercent 0");
+        mine("flag a resetPercent 0");
         world.getBlockAt(0, 14, 0).setType(Material.AIR);
         server.getScheduler().performTicks(2400);
         assertEquals(0, mine.getBlocksMined());
@@ -234,9 +234,9 @@ class AutoResetTest extends PluginTestBase {
     void bigMinesAreCountedOverSeveralTicks() {
         Mine big = bigMine();
         plugin.getConfig().set("spread-resets", false);
-        mrn("reset big");
+        mine("reset big");
         plugin.getConfig().set("spread-resets", true);
-        mrn("flag big resetPercent 10");
+        mine("flag big resetPercent 10");
         for (int chunk = 6; chunk <= 7; chunk++) {
             world.loadChunk(chunk, 6);
             assertFalse(big.isLoaded(), "only when all of it is loaded");

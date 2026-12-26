@@ -63,7 +63,7 @@ public class MineResetNeo extends JavaPlugin {
 
         mines.addAll(store.loadAll());
 
-        PluginCommand command = getCommand("mineresetneo");
+        PluginCommand command = getCommand("mine");
         MineCommand executor = new MineCommand(this);
         command.setExecutor(executor);
         command.setTabCompleter(executor);
@@ -115,7 +115,7 @@ public class MineResetNeo extends JavaPlugin {
             return;
         }
         long now = System.nanoTime();
-        // Jobs started in the same tick, as /mrn resetall does, share one tick's time.
+        // Jobs started in the same tick, as /mine resetall does, share one tick's time.
         if (now - jobDeadline > SAME_TICK_NANOS) {
             jobDeadline = now + resetNanosPerTick;
         }

@@ -22,12 +22,12 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/** The /mrn command and its subcommands. */
+/** The /mine command and its subcommands. */
 final class MineCommand implements TabExecutor {
     private static final int ANY = Integer.MAX_VALUE;
     private static final int SELECT_RANGE = 100;
     private static final int MAX_NAME_LENGTH = 32;
-    /** The names /mrn flag offers: the flags with a value of their own, then the ones that are on or off. */
+    /** The names /mine flag offers: the flags with a value of their own, then the ones that are on or off. */
     private static final List<String> FLAGS = Stream.concat(
             Stream.of("resetDelay", "resetWarnings", "resetPercent", "surface"),
             Arrays.stream(MineFlag.values()).map(MineFlag::displayName)).toList();
@@ -50,7 +50,7 @@ final class MineCommand implements TabExecutor {
     /**
      * @param permissions any one of these is enough; none means everyone may use it
      * @param completer what to offer for the argument being typed
-     * @param listed whether /mrn help lists it
+     * @param listed whether /mine help lists it
      */
     private record Sub(List<String> names, String usage, List<String> permissions, int min, int max,
                        boolean playerOnly, Handler handler, Completer completer, boolean listed) {
@@ -605,7 +605,7 @@ final class MineCommand implements TabExecutor {
         };
     }
 
-    /** What can follow the mine in /mrn flag: a flag, or after a flag its values. */
+    /** What can follow the mine in /mine flag: a flag, or after a flag its values. */
     private Stream<String> flagOptions(String[] before) {
         if (plugin.findMine(join(before, before.length)) != null) {
             return FLAGS.stream();
