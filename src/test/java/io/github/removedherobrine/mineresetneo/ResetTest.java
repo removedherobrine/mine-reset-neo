@@ -135,7 +135,7 @@ class ResetTest extends PluginTestBase {
         assertEquals("Reset all mines (2).", mrn("resetall"));
         assertNull(outside.nextMessage(), "all mines are silent");
         assertEquals(125, count(Material.DIRT));
-        assertEquals("Usage: /mrn resetall", mrn("resetall x"));
+        assertEquals("Usage: /mine resetall", mrn("resetall x"));
         assertEquals(List.of(), complete("resetall", ""));
         assertEquals("You don't have permission.", mrn(server.addPlayer(), "resetall"));
     }

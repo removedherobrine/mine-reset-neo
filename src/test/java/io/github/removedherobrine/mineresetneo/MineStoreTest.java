@@ -80,7 +80,7 @@ class MineStoreTest extends PluginTestBase {
         assertEquals("There is already a mine called deep hole.", mrn("rename Coal deep hole"));
         assertEquals("Mine names can have at most 32 characters.", mrn("rename Coal " + "a".repeat(33)));
         assertEquals("No mine called Nothing.", mrn("rename Nothing x"));
-        assertEquals("Usage: /mrn rename <mine> <new name>", mrn("rename Coal"));
+        assertEquals("Usage: /mine rename <mine> <new name>", mrn("rename Coal"));
         assertEquals("You don't have permission.", mrn(server.addPlayer(), "rename Coal x"));
     }
 

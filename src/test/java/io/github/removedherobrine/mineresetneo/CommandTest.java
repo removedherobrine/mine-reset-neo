@@ -14,7 +14,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The /mrn command: its replies, help, permissions and tab completion. */
+/** The /mine command: its replies, help, permissions and tab completion. */
 class CommandTest extends PluginTestBase {
     @Test
     void compositionIsLimitedTo100PercentAndSaved() {
@@ -86,14 +86,14 @@ class CommandTest extends PluginTestBase {
         List<String> lines = mrn("help").lines().toList();
         assertEquals(20, lines.size());
         assertEquals(HEADER.formatted("MineResetNeo"), lines.getFirst() + "\n");
-        assertEquals("» /mrn help [command] - Explain a command", lines.getLast());
-        assertEquals(lines, mrn("").lines().toList(), "plain /mrn");
-        assertTrue(lines.contains("» /mrn list - List all mines"));
+        assertEquals("» /mine help [command] - Explain a command", lines.getLast());
+        assertEquals(lines, mrn("").lines().toList(), "plain /mine");
+        assertTrue(lines.contains("» /mine list - List all mines"));
         // An open chat shows 20 lines of roughly 53 characters.
         lines.forEach(line -> assertTrue(line.length() <= 53, line));
 
         String flag = mrn("help flag");
-        assertTrue(flag.startsWith("» /mrn flag <mine> <flag> <value> - Change a setting"));
+        assertTrue(flag.startsWith("» /mine flag <mine> <flag> <value> - Change a setting"));
         createMine("a");
         assertFalse(complete("flag", "a", "").isEmpty());
         for (String name : complete("flag", "a", "")) {
@@ -104,19 +104,30 @@ class CommandTest extends PluginTestBase {
     }
 
     @Test
+    void oldCommandNamesStillWork() {
+        createMine("a");
+        String expected = mrn("list");
+        assertEquals("Mines (1): a", expected);
+        for (String name : List.of("mrn", "mineresetneo")) {
+            assertTrue(op.performCommand(name + " list"), name);
+            assertEquals(expected, plain(op.nextMessage()), name);
+        }
+    }
+
+    @Test
     void generalMessages() {
-        assertEquals("Unknown command. Try /mrn help", mrn("abc"));
-        assertEquals("Unknown command. Try /mrn help", mrn("+ a minecraft:stone 5"));
-        assertEquals("Unknown command. Try /mrn help", mrn("changeboundaries a"));
-        assertEquals("Usage: /mrn create <mine>", mrn("create"));
-        assertEquals("Usage: /mrn list", mrn("list x"));
-        assertEquals("Usage: /mrn pos1 [-feet]", mrn("pos1 x"));
+        assertEquals("Unknown command. Try /mine help", mrn("abc"));
+        assertEquals("Unknown command. Try /mine help", mrn("+ a minecraft:stone 5"));
+        assertEquals("Unknown command. Try /mine help", mrn("changeboundaries a"));
+        assertEquals("Usage: /mine create <mine>", mrn("create"));
+        assertEquals("Usage: /mine list", mrn("list x"));
+        assertEquals("Usage: /mine pos1 [-feet]", mrn("pos1 x"));
         assertEquals("You don't have permission.", mrn(server.addPlayer(), "list"));
         assertEquals(HEADER.formatted("MineResetNeo") + """
                 » Version: %s
                 » Author: removedherobrine
-                » Commands: /mrn help""".formatted(plugin.getDescription().getVersion()), mrn("about"));
-        server.dispatchCommand(server.getConsoleSender(), "mrn create a");
+                » Commands: /mine help""".formatted(plugin.getDescription().getVersion()), mrn("about"));
+        server.dispatchCommand(server.getConsoleSender(), "mine create a");
         String last = null;
         for (String line = server.getConsoleSender().nextMessage(); line != null;
                 line = server.getConsoleSender().nextMessage()) {
@@ -133,7 +144,7 @@ class CommandTest extends PluginTestBase {
         assertEquals("Mines (2): test, Big Mine", mrn("list"));
         assertEquals("No mine called small mine.", mrn("info small mine"));
         assertEquals("No mine called small mine.", mrn("set small mine minecraft:stone 5%"));
-        assertEquals("You aren't in a mine. Use /mrn info <mine>", mrn("info"));
+        assertEquals("You aren't in a mine. Use /mine info <mine>", mrn("info"));
         op.teleport(new Location(world, 1.5, 11, 1.5));
         assertTrue(mrn("info").contains("test"));
     }
@@ -143,7 +154,7 @@ class CommandTest extends PluginTestBase {
         createMine("test");
         PlayerMock other = server.addPlayer();
         other.setOp(true);
-        assertEquals("Select an area first, with WorldEdit or /mrn pos1 and pos2.", mrn(other, "create x"));
+        assertEquals("Select an area first, with WorldEdit or /mine pos1 and pos2.", mrn(other, "create x"));
         other.teleport(new Location(world, -128.5, -10, 7.5));
         assertEquals("First corner set: -129, -10, 7", mrn(other, "pos1 -feet"));
         assertEquals("Second corner set: -129, -10, 7", mrn(other, "pos2 -feet"));
@@ -157,15 +168,15 @@ class CommandTest extends PluginTestBase {
         mrn(other, "pos2 -feet");
         assertEquals("Both corners must be in the same world.", mrn(other, "create x"));
 
-        assertEquals("Unknown command. Try /mrn help", mrn("erase test"));
+        assertEquals("Unknown command. Try /mine help", mrn("erase test"));
         assertEquals("Deleted test.", mrn("delete test"));
         assertNull(plugin.findMine("test"));
     }
 
     @Test
     void helpColours() {
-        op.performCommand("mrn help flag");
-        assertEquals("§8» §6/mrn flag <mine> <flag> <value> §8- §7Change a setting", op.nextMessage());
+        op.performCommand("mine help flag");
+        assertEquals("§8» §6/mine flag <mine> <flag> <value> §8- §7Change a setting", op.nextMessage());
         assertEquals("§7  §6resetDelay§7: minutes between resets, 0 for never", op.nextMessage());
     }
 
@@ -211,21 +222,21 @@ class CommandTest extends PluginTestBase {
             assertEquals("a: " + flag + " is off", mrn("flag a " + flag + " false"));
             assertEquals("Use true or false.", mrn("flag a " + flag + " x"));
         }
-        assertEquals("Unknown flag x. See /mrn help flag", mrn("flag a x true"));
+        assertEquals("Unknown flag x. See /mine help flag", mrn("flag a x true"));
         assertEquals("Restarted all countdowns.", mrn("reschedule"));
         assertEquals("Set the exit point of a to where you stand.", mrn("settp a"));
         assertEquals("Removed the exit point of a.", mrn("removetp a"));
         assertEquals("a was reset by " + op.getName() + ".", mrn("reset a"));
         mrn("flag a silent true");
         assertEquals("Reset a silently.", mrn("reset a"));
-        assertEquals("Usage: /mrn resetall", mrn("resetall -s"));
+        assertEquals("Usage: /mine resetall", mrn("resetall -s"));
         assertEquals("No mine called a -s.", mrn("reset a -s"));
     }
 
     @Test
     void namesAreShownAsTypedAndFitInAFile() {
         createMine("plain");
-        assertEquals("Created Red Mine. Add blocks with /mrn set", mrn("create &4Red &lMine"));
+        assertEquals("Created Red Mine. Add blocks with /mine set", mrn("create &4Red &lMine"));
         Mine mine = plugin.findMine("&4red &lmine");
         assertSame(mine, plugin.findMine("red mine"));
         // The name's colours show, and the message's own colours return after it.

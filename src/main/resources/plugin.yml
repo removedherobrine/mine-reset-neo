@@ -6,8 +6,8 @@ author: removedherobrine
 description: A lightweight solution for mine management.
 softdepend: [WorldEdit, FastAsyncWorldEdit]
 commands:
-  mineresetneo:
-    aliases: [mrn]
+  mine:
+    aliases: [mrn, mineresetneo]
     description: Manage mines.
     usage: /<command> help
 permissions:

@@ -10,7 +10,7 @@ broadcast-nearby-only: false
 spread-resets: true
 
 # true: a mine that nobody changed since its last reset skips its automatic resets
-# and warnings, which saves work. /mrn reset and /mrn resetall always reset.
+# and warnings, which saves work. /mine reset and /mine resetall always reset.
 # false: mines always reset on their timer.
 skip-untouched-resets: true
 

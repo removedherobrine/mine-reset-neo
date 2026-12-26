@@ -60,12 +60,12 @@ abstract class PluginTestBase {
         return line.replaceAll("§.", "").replaceFirst("^MRN » ", "");
     }
 
-    /** Runs /mrn and returns everything the player was told, as {@link #plain} text. */
+    /** Runs /mine and returns everything the player was told, as {@link #plain} text. */
     String mrn(PlayerMock player, String args) {
         while (player.nextMessage() != null) {
             // Drop earlier messages.
         }
-        assertTrue(player.performCommand("mrn " + args));
+        assertTrue(player.performCommand("mine " + args));
         List<String> lines = new ArrayList<>();
         for (String line = player.nextMessage(); line != null; line = player.nextMessage()) {
             lines.add(plain(line));
@@ -90,7 +90,7 @@ abstract class PluginTestBase {
         op.teleport(new Location(world, region.minX() + 0.5, region.minY(), region.maxZ() + 0.5));
         mrn("pos2 -feet");
         op.teleport(new Location(world, 50, 10, 50));
-        assertEquals("Created " + name + ". Add blocks with /mrn set", mrn("create " + name));
+        assertEquals("Created " + name + ". Add blocks with /mine set", mrn("create " + name));
         return plugin.findMine(name);
     }
 
@@ -141,7 +141,7 @@ abstract class PluginTestBase {
     }
 
     List<String> complete(String... args) {
-        return plugin.getCommand("mineresetneo").getTabCompleter()
-                .onTabComplete(op, plugin.getCommand("mineresetneo"), "mrn", args);
+        return plugin.getCommand("mine").getTabCompleter()
+                .onTabComplete(op, plugin.getCommand("mine"), "mine", args);
     }
 }

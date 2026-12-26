@@ -37,20 +37,20 @@ Download the jar of the [latest release](https://github.com/removedherobrine/min
 the server's `plugins` folder and restart. Then, in the game:
 
 ```
-/mrn pos1                                 look at one corner
-/mrn pos2                                 look at the opposite corner
-/mrn create Coal
-/mrn set Coal minecraft:stone 80%
-/mrn set Coal minecraft:coal_ore 20%
-/mrn flag Coal resetDelay 30              reset every 30 minutes
-/mrn reset Coal                           fill it now
+/mine pos1                                 look at one corner
+/mine pos2                                 look at the opposite corner
+/mine create Coal
+/mine set Coal minecraft:stone 80%
+/mine set Coal minecraft:coal_ore 20%
+/mine flag Coal resetDelay 30              reset every 30 minutes
+/mine reset Coal                           fill it now
 ```
 
 With WorldEdit, you can select the area with its wand instead of `pos1` and `pos2`.
 
 ## Commands
 
-`/mrn help` lists the commands, and `/mrn help <command>` explains one. `/mineresetneo` works too.
+`/mine help` lists the commands, and `/mine help <command>` explains one. `/mrn` and `/mineresetneo` work too.
 
 Ops can use everything. For other players, give the permission of each command, or `mineresetneo.*` for all of them.
 
@@ -91,13 +91,13 @@ Blocks use current ids such as `minecraft:oak_planks`, optionally with states, l
 
 ## Configuration
 
-Both files are in `plugins/MineResetNeo`. Use `/mrn reload` after changing them.
+Both files are in `plugins/MineResetNeo`. Use `/mine reload` after changing them.
 
 - `config.yml`: who sees reset announcements, whether big mines refill over several ticks, and whether untouched
   mines skip their automatic resets.
 - `messages.yml`: every message, including the help texts. The comments at the top explain colours and placeholders.
 
-To get all default messages back, delete `messages.yml` and use `/mrn reload`.
+To get all default messages back, delete `messages.yml` and use `/mine reload`.
 
 ## Building
 
