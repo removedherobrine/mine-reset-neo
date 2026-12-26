@@ -61,7 +61,7 @@ abstract class PluginTestBase {
     }
 
     /** Runs /mine and returns everything the player was told, as {@link #plain} text. */
-    String mrn(PlayerMock player, String args) {
+    String mine(PlayerMock player, String args) {
         while (player.nextMessage() != null) {
             // Drop earlier messages.
         }
@@ -75,8 +75,8 @@ abstract class PluginTestBase {
         return text;
     }
 
-    String mrn(String args) {
-        return mrn(op, args);
+    String mine(String args) {
+        return mine(op, args);
     }
 
     Mine createMine(String name) {
@@ -86,11 +86,11 @@ abstract class PluginTestBase {
     /** Selects the region's corners as the op, who ends up back at (50, 10, 50), and creates the mine. */
     Mine createMine(String name, Region region) {
         op.teleport(new Location(world, region.maxX() + 0.5, region.maxY(), region.minZ() + 0.5));
-        mrn("pos1 -feet");
+        mine("pos1 -feet");
         op.teleport(new Location(world, region.minX() + 0.5, region.minY(), region.maxZ() + 0.5));
-        mrn("pos2 -feet");
+        mine("pos2 -feet");
         op.teleport(new Location(world, 50, 10, 50));
-        assertEquals("Created " + name + ". Add blocks with /mine set", mrn("create " + name));
+        assertEquals("Created " + name + ". Add blocks with /mine set", mine("create " + name));
         return plugin.findMine(name);
     }
 
@@ -98,7 +98,7 @@ abstract class PluginTestBase {
     Mine bigMine() {
         plugin.resetNanosPerTick = 0;
         Mine big = createMine("big", BIG);
-        mrn("set big minecraft:dirt 100%");
+        mine("set big minecraft:dirt 100%");
         return big;
     }
 

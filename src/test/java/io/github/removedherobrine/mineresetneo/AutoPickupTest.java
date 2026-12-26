@@ -40,7 +40,7 @@ class AutoPickupTest extends PluginTestBase {
         assertEquals(List.of(coal), mined(miner, 1, coal));
         assertTrue(miner.getInventory().isEmpty());
 
-        assertTrue(mrn("flag a autoPickup true").contains("autoPickup is on"));
+        assertTrue(mine("flag a autoPickup true").contains("autoPickup is on"));
         assertTrue(reloaded(mine).has(MineFlag.AUTO_PICKUP));
         assertEquals(List.of(), mined(miner, 1, coal, stick));
         assertTrue(miner.getInventory().contains(Material.COAL, 3));
@@ -56,7 +56,7 @@ class AutoPickupTest extends PluginTestBase {
         assertEquals(List.of(new ItemStack(Material.COAL, 1), stick), mined(miner, 1, coal, stick));
         assertEquals(64, miner.getInventory().getItem(5).getAmount());
 
-        mrn("flag a autoPickup false");
+        mine("flag a autoPickup false");
         miner.getInventory().clear();
         assertEquals(List.of(coal), mined(miner, 1, coal));
     }

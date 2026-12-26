@@ -19,7 +19,7 @@ class MineStoreTest extends PluginTestBase {
         Mine mine = createMine("My Mine");
         assertEquals(new Region("world", 0, 10, 0, 4, 14, 4), mine.getRegion());
         assertEquals(mine.getRegion(), reloaded(mine).getRegion());
-        assertTrue(mrn("create my mine").contains("There is already a mine called my mine."));
+        assertTrue(mine("create my mine").contains("There is already a mine called my mine."));
     }
 
     @Test
@@ -42,14 +42,14 @@ class MineStoreTest extends PluginTestBase {
         assertEquals(12, read.getMinutesUntilReset());
         assertNull(read.getWorld());
         plugin.addMine(read);
-        assertTrue(mrn("reset far").contains("isn't loaded"));
-        assertTrue(mrn("tp far").contains("isn't loaded"));
+        assertTrue(mine("reset far").contains("isn't loaded"));
+        assertTrue(mine("tp far").contains("isn't loaded"));
     }
 
     @Test
     void keepsOriginalFileWhenABlockIsUnknown() throws Exception {
         Mine mine = createMine("a");
-        mrn("set a stone 50%");
+        mine("set a stone 50%");
         String original = Files.readString(file("a.mine.yml")).replace("minecraft:stone:", "minecraft:removed_block: 0.25\n    minecraft:stone:");
         Files.writeString(file("a.mine.yml"), original);
         assertEquals(1, reloaded(mine).getComposition().size());
@@ -63,8 +63,8 @@ class MineStoreTest extends PluginTestBase {
     void renamesMines() {
         Mine big = createMine("Big");
         Mine bigMine = createMine("Big Mine");
-        mrn("flag Big Mine resetDelay 5");
-        assertEquals("Renamed Big Mine to Deep Hole.", mrn("rename big mine Deep Hole"));
+        mine("flag Big Mine resetDelay 5");
+        assertEquals("Renamed Big Mine to Deep Hole.", mine("rename big mine Deep Hole"));
         assertSame(bigMine, plugin.findMine("deep hole"));
         assertSame(big, plugin.findMine("big"));
         assertNull(plugin.findMine("Big Mine"));
@@ -72,16 +72,16 @@ class MineStoreTest extends PluginTestBase {
         assertEquals(5, reloaded(bigMine).getResetDelay());
         assertEquals(2, store().loadAll().size());
 
-        assertEquals("Renamed Big to BIG.", mrn("rename Big BIG"));
+        assertEquals("Renamed Big to BIG.", mine("rename Big BIG"));
         assertEquals("BIG", reloaded(big).getName());
-        assertEquals("Renamed BIG to Red.", mrn("rename big &4Red"));
-        assertEquals("Renamed Red to Coal.", mrn("rename Red Coal"));
+        assertEquals("Renamed BIG to Red.", mine("rename big &4Red"));
+        assertEquals("Renamed Red to Coal.", mine("rename Red Coal"));
 
-        assertEquals("There is already a mine called deep hole.", mrn("rename Coal deep hole"));
-        assertEquals("Mine names can have at most 32 characters.", mrn("rename Coal " + "a".repeat(33)));
-        assertEquals("No mine called Nothing.", mrn("rename Nothing x"));
-        assertEquals("Usage: /mine rename <mine> <new name>", mrn("rename Coal"));
-        assertEquals("You don't have permission.", mrn(server.addPlayer(), "rename Coal x"));
+        assertEquals("There is already a mine called deep hole.", mine("rename Coal deep hole"));
+        assertEquals("Mine names can have at most 32 characters.", mine("rename Coal " + "a".repeat(33)));
+        assertEquals("No mine called Nothing.", mine("rename Nothing x"));
+        assertEquals("Usage: /mine rename <mine> <new name>", mine("rename Coal"));
+        assertEquals("You don't have permission.", mine(server.addPlayer(), "rename Coal x"));
     }
 
     @Test
@@ -91,26 +91,26 @@ class MineStoreTest extends PluginTestBase {
         // A folder where the file is written first makes every save of that mine fail.
         Files.createDirectory(file("b.mine.yml.tmp"));
         String failed = "Could not save a. See the console.";
-        assertEquals(failed, mrn("rename a b"));
+        assertEquals(failed, mine("rename a b"));
         assertSame(mine, plugin.findMine("a"), "keeps its name");
         assertNull(plugin.findMine("b"));
         assertEquals(saved, Files.readString(file("a.mine.yml")), "and its file");
         assertFalse(Files.exists(file("b.mine.yml")));
 
         Files.createDirectory(file("a.mine.yml.tmp"));
-        assertEquals("a: silent is on\n" + failed, mrn("flag a silent true"));
-        assertEquals("Restarted all countdowns.\n" + failed, mrn("reschedule"));
+        assertEquals("a: silent is on\n" + failed, mine("flag a silent true"));
+        assertEquals("Restarted all countdowns.\n" + failed, mine("reschedule"));
         assertEquals(saved, Files.readString(file("a.mine.yml")));
         Files.delete(file("a.mine.yml.tmp"));
-        assertEquals("a: silent is off", mrn("flag a silent false"));
+        assertEquals("a: silent is off", mine("flag a silent false"));
     }
 
     @Test
     void oldFlagNamesStillWork() throws Exception {
         Mine mine = createMine("a");
-        assertEquals("a: silent is on", mrn("flag a isSilent true"));
-        assertEquals("a: keepLadders is on", mrn("flag a ignoreLadders true"));
-        assertEquals("a: fillOnlyAir is on", mrn("flag a fillMode true"));
+        assertEquals("a: silent is on", mine("flag a isSilent true"));
+        assertEquals("a: keepLadders is on", mine("flag a ignoreLadders true"));
+        assertEquals("a: fillOnlyAir is on", mine("flag a fillMode true"));
         String saved = Files.readString(file("a.mine.yml"));
         assertTrue(saved.contains("silent: true") && saved.contains("keepLadders: true") && saved.contains("fillOnlyAir: true"));
         assertFalse(saved.contains("isSilent"));

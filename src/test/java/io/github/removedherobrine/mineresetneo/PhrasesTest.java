@@ -128,7 +128,7 @@ class PhrasesTest extends PluginTestBase {
 
         Files.writeString(messages, original.replace("&6&lMRN &8» ", "&b[Mines] ").replace("&7Reloaded", "&7Hi, reloaded"));
         Files.writeString(config, Files.readString(config).replace("nearby-only: false", "nearby-only: true"));
-        assertEquals("[Mines] Hi, reloaded config.yml and messages.yml.", mrn("reload"));
+        assertEquals("[Mines] Hi, reloaded config.yml and messages.yml.", mine("reload"));
         assertTrue(plugin.getConfig().getBoolean("broadcast-nearby-only"));
         assertEquals("§b[Mines] §ea §7was reset.", plugin.getPhrases().get("announceAutoReset", "mine", "a"));
         assertSame(mine, plugin.findMine("a"), "mines are left alone");
@@ -136,20 +136,20 @@ class PhrasesTest extends PluginTestBase {
         // A mistake in either file keeps everything as it was.
         String custom = Files.readString(messages);
         Files.writeString(messages, "prefix: \"unclosed");
-        assertEquals("[Mines] messages.yml has a mistake, so nothing was reloaded. See the console.", mrn("reload"));
+        assertEquals("[Mines] messages.yml has a mistake, so nothing was reloaded. See the console.", mine("reload"));
         assertEquals("prefix: \"unclosed", Files.readString(messages));
         Files.writeString(messages, custom);
         String goodConfig = Files.readString(config);
         Files.writeString(config, "broadcast-nearby-only: \"unclosed");
-        assertEquals("[Mines] config.yml has a mistake, so nothing was reloaded. See the console.", mrn("reload"));
+        assertEquals("[Mines] config.yml has a mistake, so nothing was reloaded. See the console.", mine("reload"));
         assertTrue(plugin.getConfig().getBoolean("broadcast-nearby-only"));
 
         // A deleted messages.yml comes back with the default messages.
         Files.writeString(config, goodConfig);
         Files.delete(messages);
-        assertEquals("Reloaded config.yml and messages.yml.", mrn("reload"));
+        assertEquals("Reloaded config.yml and messages.yml.", mine("reload"));
         assertEquals(original, Files.readString(messages));
 
-        assertEquals("You don't have permission.", mrn(server.addPlayer(), "reload"));
+        assertEquals("You don't have permission.", mine(server.addPlayer(), "reload"));
     }
 }
